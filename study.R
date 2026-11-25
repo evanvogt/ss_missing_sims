@@ -6,9 +6,7 @@
 # Rscript study.R collect <config_path>   every run -> <res_path>/<prefix>_all.RDS
 #
 # <config_path> is relative to the repo root, e.g.
-# sample_size/continuous/cts_corr_config.R. model_evaluation/ keeps its own
-# me_check.R / me_collect.R, and application_sizing/ and crossfitting/ their
-# own *_collect.R.
+# sample_size/continuous/cts_corr_config.R.
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 2 || !args[1] %in% c("check", "collect")) {

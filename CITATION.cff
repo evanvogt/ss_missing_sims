@@ -1,13 +1,10 @@
 cff-version: 1.2.0
 message: "If you use this code, please cite it as below."
-title: "drf_sims: simulation studies comparing causal machine learning methods for heterogeneous treatment effect estimation"
+title: "ss_missing_sims: simulation studies of CATE estimation across sample sizes and with missing covariates"
 authors:
   - family-names: Van Vogt
     given-names: Eleanor
     affiliation: Imperial College London
     orcid: "https://orcid.org/0000-0002-5188-0613"
-repository-code: "https://github.com/evanvogt/drf_sims"
+repository-code: "https://github.com/evanvogt/ss_missing_sims"
 license: MIT
-version: "thesis-submission"
-date-released: "2026-10-28"
-doi: 10.5281/zenodo.23726811

@@ -4,7 +4,7 @@
 # One copy of what was duplicated across sample_size/confidence_intervals/continuous/,
 # sample_size/confidence_intervals/binary/ and missing/ci_example/.
 #
-# Method: draw B half-samples stratified by fold, refit the second stage on each,
+# Method: draw B half-samples, refit the second stage on each,
 # and form the "half-sample root" tau_full - tau_half. The intervals are
 # simultaneous over units: each root is standardised by its own bootstrap SD, the
 # maximum over units is taken within each draw, and the (1 - alpha) quantile of
@@ -20,36 +20,19 @@
 # more slowly than that has roots which understate the target variance, which is
 # one mechanism behind the sub-nominal coverage these studies keep measuring.
 #
-# Two families of bootstrap live here:
-#   cf_half_boot / rf_half_boot          - per-fold crossfit stage 2
-#   cf_oob_half_boot / rf_oob_half_boot  - whole-sample stage 2, OOB predictions
-# All four share an argument order and count so a single table-driven loop can
-# drive them (see crossfitting/confidence_intervals/cf_ci_analysis.R).
+# Two bootstraps live here, both for a whole-sample stage 2 scored by its OOB
+# predictions: cf_oob_half_boot (causal forest) and rf_oob_half_boot (DR-learner).
 
 library(grf)
 library(future)
 library(furrr)
-
-#' Draw a fold-stratified half sample
-#'
-#' Half of each fold is selected, so every fold stays represented and the
-#' crossfitting structure survives the resampling.
-half_sample <- function(fold_list, fold_membership, fold_sizes, n_obs) {
-  keep <- rep(FALSE, n_obs)
-  for (fold in fold_list) {
-    fold_obs <- fold_membership[[fold]]
-    n_half <- floor(fold_sizes[fold] / 2)
-    keep[sample(fold_obs, n_half, replace = FALSE)] <- TRUE
-  }
-  keep
-}
 
 #' Turn a matrix of half-sample roots into a simultaneous interval
 #'
 #' @param draws n x B matrix of (tau - tau_half)
 #' @param tau the point estimates the interval is centred on
 #' @param na.rm whether to skip NA roots. FALSE (the default) is the behaviour
-#'   every fold-structured caller wants, since those fill every cell. The OOB
+#'   every caller that fills every cell wants. The OOB
 #'   bootstraps' "out-of-half only" band masks the in-half cells,
 #'   which leaves each unit ~B/2 roots and makes the column max a supremum over
 #'   ~n/2 rather than n units - a smaller sup, so a smaller S_star. That is a
@@ -65,101 +48,16 @@ simultaneous_band <- function(draws, tau, alpha, na.rm = FALSE) {
   list(hb_lb = tau - margin, hb_ub = tau + margin, draws = draws)
 }
 
-#' Half-sample bootstrap for the causal forest
-#'
-#' @param nuisances the crossfit nuisance object. Double-crossfit nuisances
-#'   (nuisance_double_rf) carry fold-indexed Y.hat.cf_matrix / W.hat_matrix
-#'   columns, reused unchanged so only the forest is refit on each half
-#'   sample. Single-crossfit nuisances (nuisance_single_rf) carry only the
-#'   un-suffixed vector fields Y.hat.cf / W.hat - detected the same way
-#'   cf_foldwise (crossfitting/cf_models.R) detects its own Y.hat/W.hat shape.
-#' @param tau point estimates from the full sample
-#' @param CI_boot number of bootstrap draws
-#' @param CI_sf sample.fraction handed to the half-sample forests
-cf_half_boot <- function(X, Y, W, nuisances, tau, CI_boot = 200, CI_sf = 0.5,
-                         alpha = 0.05, fold_indices, fold_list) {
-
-  n_obs <- nrow(X)
-  fold_membership <- lapply(fold_list, function(fold) which(fold_indices == fold))
-  fold_sizes <- lengths(fold_membership)
-
-  # prefer the matrix fields when present (every existing caller has them);
-  # single-crossfit nuisances have only the vector fields
-  Y.hat <- if (!is.null(nuisances$Y.hat.cf_matrix)) nuisances$Y.hat.cf_matrix else nuisances$Y.hat.cf
-  W.hat <- if (!is.null(nuisances$W.hat_matrix)) nuisances$W.hat_matrix else nuisances$W.hat
-  single <- is.vector(Y.hat)
-  stopifnot(is.vector(Y.hat) == is.vector(W.hat))
-
-  draws <- future_map(seq_len(CI_boot), function(b) {
-    half_samples <- half_sample(fold_list, fold_membership, fold_sizes, n_obs)
-
-    tau_half_results <- lapply(fold_list, function(fold) {
-      in_train <- half_samples & (fold_indices != fold)
-      in_fold <- fold_indices == fold
-
-      y_hat <- if (single) Y.hat[in_train] else Y.hat[in_train, fold]
-      w_hat <- if (single) W.hat[in_train] else W.hat[in_train, fold]
-
-      half_cf <- causal_forest(X[in_train, ], Y[in_train], W[in_train],
-                               y_hat, w_hat, sample.fraction = CI_sf)
-      predict(half_cf, newdata = X[in_fold, ])$predictions
-    })
-
-    tau_half <- rep(NA, nrow(X))
-    for (i in fold_list) tau_half[fold_membership[[i]]] <- tau_half_results[[i]]
-
-    tau - tau_half
-  }, .options = furrr_options(seed = TRUE))
-
-  simultaneous_band(do.call(cbind, draws), tau, alpha)
-}
-
-#' Half-sample bootstrap for the DR-learner second stage
-#'
-#' @param po pseudo-outcomes: either the n x V double-crossfitting matrix or a
-#'   plain n-vector (the oracle arms)
-rf_half_boot <- function(X, Y, W, po, tau, CI_boot = 200, CI_sf = 0.5,
-                         alpha = 0.05, fold_indices, fold_list) {
-
-  n_obs <- nrow(X)
-  fold_membership <- lapply(fold_list, function(fold) which(fold_indices == fold))
-  fold_sizes <- lengths(fold_membership)
-  single <- is.vector(po)
-
-  draws <- future_map(seq_len(CI_boot), function(b) {
-    half_samples <- half_sample(fold_list, fold_membership, fold_sizes, n_obs)
-
-    tau_half_results <- lapply(fold_list, function(fold) {
-      in_train <- half_samples & (fold_indices != fold)
-      in_fold <- fold_indices == fold
-
-      y_train <- if (single) po[in_train] else po[in_train, fold]
-      half_rf <- regression_forest(X[in_train, ], y_train, sample.fraction = CI_sf)
-      predict(half_rf, newdata = X[in_fold, ])$predictions
-    })
-
-    tau_half <- rep(NA, nrow(X))
-    for (i in fold_list) tau_half[fold_membership[[i]]] <- tau_half_results[[i]]
-
-    tau - tau_half
-  }, .options = furrr_options(seed = TRUE))
-
-  simultaneous_band(do.call(cbind, draws), tau, alpha)
-}
-
 # ---- whole-sample (OOB) arms ------------------------------------------------
 #
 # The arms whose stage 2 is one forest over the whole sample, scored by its own
-# out-of-bag predictions, have no per-fold structure for the two bootstraps above
-# to refit against. One forest is refit per draw on an unstratified half sample
-# instead, and tau_half is assembled by oob_half_predict.
+# out-of-bag predictions. One forest is refit per draw on an unstratified half
+# sample, and tau_half is assembled by oob_half_predict.
 
 #' Draw an unstratified half sample
 #'
 #' The whole-sample/OOB arms have no fold structure to preserve, so the half
-#' sample is a plain floor(n/2) draw without replacement. Kept separate from
-#' half_sample() rather than folded into it behind a NULL fold_list, so the two
-#' resampling schemes stay individually readable.
+#' sample is a plain floor(n/2) draw without replacement.
 oob_half_sample <- function(n_obs) {
   keep <- rep(FALSE, n_obs)
   keep[sample(n_obs, floor(n_obs / 2), replace = FALSE)] <- TRUE
@@ -214,15 +112,13 @@ oob_bands <- function(roots, kept, tau, alpha) {
 
 #' Half-sample bootstrap for a whole-sample (OOB) DR-learner second stage
 #'
-#' The OOB counterpart of rf_half_boot. Pseudo-outcomes are held fixed and
-#' sliced, exactly as the crossfit bootstraps hold their nuisances fixed - only
-#' the final-stage forest is refit.
+#' Pseudo-outcomes are held fixed and sliced - only the final-stage forest is
+#' refit.
 #'
 #' @param po pseudo-outcomes, an n-vector (a whole-sample stage 2 has no fold
 #'   columns to choose between)
-#' @param fold_indices,fold_list accepted and ignored. A whole-sample arm has no
-#'   folds; these are here so all four bootstraps in this file share an argument
-#'   order and count, the same reason rf_half_boot accepts Y and W it never uses.
+#' @param fold_indices,fold_list accepted and ignored: a whole-sample arm has no
+#'   folds.
 #' @param Z_query,tau_grid optional covariate-grid points and the full-sample
 #'   forest's prediction there (R/cate_models.R's stage2_whole_rf(..., Z_query))
 #'   - when both are supplied, each draw's already-fitted half-sample forest is
@@ -267,13 +163,12 @@ rf_oob_half_boot <- function(X, Y, W, po, tau, CI_boot = 200, CI_sf = 0.5,
 
 #' Half-sample bootstrap for a whole-sample (OOB) causal forest
 #'
-#' @param nuisances an object carrying vector Y.hat.cf / W.hat. Both callers
-#'   arrive in that shape: cf_full_oob passes its single-crossfit nuisances, and
-#'   cf_default passes the Y.hat/W.hat grf itself cross-fit on the full sample
-#'   (cf_whole returns them for exactly this purpose). Holding those fixed keeps
-#'   cf_default under the same "only the final-stage forest is refit" contract as
-#'   every other arm - letting grf re-cross-fit on each half sample would put
-#'   nuisance variability into this one arm's band and nobody else's.
+#' @param nuisances an object carrying vector Y.hat.cf / W.hat: run_causal_forest()'s
+#'   result, the Y.hat/W.hat grf itself cross-fit on the full sample. Holding
+#'   those fixed keeps the causal forest under the same "only the final-stage
+#'   forest is refit" contract as every other arm - letting grf re-cross-fit on
+#'   each half sample would put nuisance variability into this one arm's band
+#'   and nobody else's.
 #' @param fold_indices,fold_list accepted and ignored, see rf_oob_half_boot
 #' @param Z_query,tau_grid optional covariate-grid points and the full-sample
 #'   causal forest's prediction there, see rf_oob_half_boot

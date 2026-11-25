@@ -24,9 +24,6 @@ suppressMessages(source(here("R", "dgm_scenarios.R")))
 
 MAIN_NS <- c(100, 250, 500, 1000)
 MISSING_N <- 500
-# validation/continuous/ splits n = 1000 at interim_prop 0.25-0.75
-VALIDATION_SCENARIO <- 2
-VALIDATION_NS <- seq(250, 750, by = 50)
 
 #' bW, true ATE and t-test powers for one continuous scenario row at one n
 continuous_row <- function(p, n) {
@@ -96,13 +93,6 @@ show(rows, tbl, "continuous", "bW", "bW", 2)
 show(rows, tbl, "continuous", "ate", "true ATE (bW + E[g])", 3)
 show(rows, tbl, "continuous", "planned", "planned power", 3)
 show(rows, tbl, "continuous", "realised", "realised power", 3)
-
-cat(sprintf("\n=== continuous scenario %d: bW at the validation study's stage sizes ===\n",
-            VALIDATION_SCENARIO))
-pv <- tbl[tbl$scenario == VALIDATION_SCENARIO, ]
-v <- vapply(VALIDATION_NS, function(n) calibrate_bW(pv, n, "t"), numeric(1))
-names(v) <- paste0("n=", VALIDATION_NS)
-print(v)
 
 cat(sprintf(paste0("\n=== continuous_missing at n = %d, correlated covariates ",
                    "(scenario 1 has no MNAR-tau) ===\n"), MISSING_N))

@@ -1,5 +1,8 @@
 # Development log
 
+History from drf_sims, before the split at `62b8688`; it mentions studies not
+in this repo.
+
 The history of the project's code and of the re-run campaign. None of it is
 needed to read or run the code: it explains why some results were re-run, which
 bugs were found along the way, and how the campaign was tracked on the cluster.

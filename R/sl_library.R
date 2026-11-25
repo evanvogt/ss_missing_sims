@@ -46,7 +46,7 @@ sl_libraries <- function(n) {
 #' Normalise an sl_lib argument to list(W = , Y = , tau = )
 #'
 #' A plain character vector is used for all three nuisances (R/regression_check.R's
-#' SL_LIB and crossfitting/confidence_intervals/cf_ci_testing.R pass one).
+#' SL_LIB passes one).
 as_sl_libs <- function(sl_lib) {
   if (is.null(sl_lib)) return(NULL)
   if (is.character(sl_lib)) return(list(W = sl_lib, Y = sl_lib, tau = sl_lib))

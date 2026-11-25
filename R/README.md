@@ -12,14 +12,13 @@ study: the differences between them are arguments, not forks.
 | `missingness.R` | `introduce_missingness`, `handle_missingness` (by-arm imputation via `impute_by_arm`), `generate_and_process_data`, `generate_reference_data`, `amputation_mask`, `u_term_by_completeness` |
 | `cate_models.R` | the DR-learner family, causal forest, `cate_methods()`, `combine_mi` |
 | `sl_library.R` | per-nuisance SuperLearner libraries (`sl_libraries()`), custom learner wrappers, `sl_fit_predict()`, `pretest_superlearner()` |
-| `bootstrap_ci.R` | `cf_half_boot`, `rf_half_boot`, `combine_mi_ci`, `find_optimal_sf` |
+| `bootstrap_ci.R` | `cf_oob_half_boot`, `rf_oob_half_boot`, `combine_mi_ci`, `find_optimal_sf` |
 | `metrics.R` | `cate_metrics`, `cate_metrics_split` (complete / incomplete units, missing-data studies), `interval_metrics`, `interval_metrics_split`, `compute_metrics` |
 | `pipeline.R` | `study_config`, `get_results`, `check_failed`, `grid_indices` |
 | `figures.R` | display labels, palette/theme, `summarise_metrics`, plot helpers |
 | `regression_check.R` | the old-vs-new equivalence harness |
 | `bin_verify_hte.R` | checks the binary risk-difference scenarios and re-derives `RD_SCALE`, `RD_SCALE_MISS`/`BU_MISS` and `RD_SCALE_CORR` (`Rscript R/bin_verify_hte.R`) |
 | `calibration_report.R` | planned vs realised power and `bW` per scenario |
-| `archive_old_results.R` | packs results trees into `results/_archive/<label>/*.tar` (`--trees`, `--label`) |
 
 ## `cate_methods()` — the axes
 
@@ -30,7 +29,7 @@ study: the differences between them are arguments, not forks.
 | `ci` | `list(boot=, sf=, alpha=)` turns on the half-sample bootstrap | the CI studies |
 | `models` | `NULL` runs every arm; a subset of `CATE_MODELS` runs only those (e.g. no oracle-type arms) | applied analyses |
 | `sl_plan` | a future plan (e.g. `tweak(multisession, workers = 5)`) set for the SuperLearner arm alone, then switched back: its learners are single-threaded and want more workers than the grf arms, whose memory is the limit. Results are unchanged (furrr's seeds do not depend on the worker count) | applied analyses |
-| `X_ps` | propensity-only covariates (e.g. calendar time under a drifting allocation): added to every *estimated* propensity model - `nuisance_rf`'s, the causal forest's (which then takes `nuisance_rf`'s `W.hat` instead of its own), the SuperLearner arm's - and to nothing else. `all_cate_surv_models()` takes the same argument, along with `models` and `estimands` | applied analyses |
+| `X_ps` | propensity-only covariates (e.g. calendar time under a drifting allocation): added to every *estimated* propensity model - `nuisance_rf`'s, the causal forest's (which then takes `nuisance_rf`'s `W.hat` instead of its own), the SuperLearner arm's - and to nothing else | applied analyses |
 
 The last three default to the behaviour without them exactly.
 
@@ -100,7 +99,6 @@ gives `m0`). For a binary outcome `m0` is a logistic scaled into
 Rscript tests/run_tests.R               # quick invariants, no results needed
 Rscript R/regression_check.R baseline   # before touching anything
 Rscript R/regression_check.R verify     # after each step - every study identical
-Rscript crossfitting/cf_testing.R       # independent check of the estimators
 ```
 
 The harness runs each study in its own subprocess, because

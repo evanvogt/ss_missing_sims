@@ -408,7 +408,7 @@ get_results <- function(study, workers = 2) {
     if (any(stray)) {
       warning(sum(stray), " file(s) in ", combo_dir(study, combo),
               " are runs the grid does not hold for this combination - not ",
-              "collected. Old results? See R/archive_old_results.R.",
+              "collected.",
               call. = FALSE)
       files <- files[!stray]
     }

@@ -39,8 +39,8 @@ source(here("R", "figures.R"))
 ## Does the DR-learner close the gap on the causal forest with more signal?
 
 In the main correlated binary study (`../binary/`, ρ = 0.5) the DR-learners lose to
-the causal forest, and SD(τ)/SD(noise) is at most 0.2 in scenarios 1–4
-(`results_processing/thesis_figures/rel_eff_snr.R`). The Bernoulli noise is
+the causal forest, and SD(τ)/SD(noise) is at most 0.2 in scenarios 1–4.
+The Bernoulli noise is
 about 0.46 whatever the DGM, so SNR can only rise through SD(τ). This check
 moves away from the baseline (n = 500, HTE ×1) one factor at a time: a larger
 HTE (`hte_mult` scales b3, b4, b34, b45, so more signal at n = 500) and a
@@ -259,7 +259,7 @@ cell_order <- function(df) arrange(df, scenario, desc(n == 500), n, hte_mult)
 ## Population truth
 
 Per scenario and HTE multiplier, from the clamped truth over 10^6 ρ = 0.5
-covariate draws (`bin_snr_metrics.R`). SNR is `rel_eff_snr.R`'s
+covariate draws (`bin_snr_metrics.R`). SNR is
 SD(τ) / sqrt(E[p(1 − p)]). The ATE drifts a little from −0.118 only where the
 treated risk is clamped.
 
@@ -382,8 +382,8 @@ if (nrow(na_table) > 0) {
 ## RMSE ratio, arm / causal forest
 
 This is the comparison the study exists for. Each faint point is one run's
-RMSE of an arm divided by the same run's causal forest RMSE (`rel_eff_snr.R`'s
-ratio). Below 1 (dashed), the arm did better. The larger point is the
+RMSE of an arm divided by the same run's causal forest RMSE. Below 1
+(dashed), the arm did better. The larger point is the
 geometric mean, exp(mean log ratio), with a 95% CI from the MCSE of the mean
 log ratio. The y axis is on a log scale. Each column's population SNR is
 printed along the bottom of its panel.
@@ -420,8 +420,8 @@ ggsave("bin_snr_ratio.png", plot = p_ratio, path = figdir, height = 24,
 ### Against population SNR
 
 The n = 500 cells of scenarios 2–4 only, with the geometric-mean ratio
-against the cell's population SNR: `rel_eff_snr.R`'s view, carried past the
-main study's SNR ceiling of about 0.2.
+against the cell's population SNR, carried past the main study's SNR ceiling
+of about 0.2.
 
 ```{r ratio-vs-snr, fig.height=5}
 p_ratio_snr <- ratio_ci %>%
@@ -565,8 +565,8 @@ plot_tabs(list(
 
 Paired per-run differences, DR-RandomForest minus DR-semi-oracle (true
 propensity 0.5), averaged with MCSE = sd(diff) / √pairs. A positive RMSE
-difference means estimating the propensity costs accuracy. Unlike
-competing_risk/snr's semi-oracle twins, `dr_semi_oracle` refits its own
+difference means estimating the propensity costs accuracy.
+`dr_semi_oracle` refits its own
 outcome forests, so the gap is the propensity plus forest Monte Carlo noise
 (`README.md`, Arms).
 

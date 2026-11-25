@@ -23,7 +23,7 @@ has_tau_u0 <- vapply(all_results_df$results, function(rs) {
 if (any(has_tau_u0)) {
   stop("bin_miss_all.RDS holds logit-scale results (truth$tau_u0) in ",
        sum(has_tau_u0), " parameter combination(s). Archive the old results ",
-       "(R/archive_old_results.R) and re-collect.", call. = FALSE)
+       "and re-collect.", call. = FALSE)
 }
 
 # MNAR-tau's secondary truth, tau + E[U_term | complete or incomplete] - see

@@ -1,17 +1,19 @@
-# drf_sims
+# ss_missing_sims
 
 Simulation studies evaluating CATE (Conditional Average Treatment Effect)
-estimation across outcome types and data settings. Part of WP2 of a PhD at
-Imperial College London on causal machine learning methods in survival and
-competing-risks settings.
+estimation for continuous and binary outcomes as sample size shrinks and as
+covariates go missing. Split from
+[drf_sims](https://github.com/evanvogt/drf_sims) at commit `62b8688`, keeping
+only the sample-size and missing-data studies; the history before that commit
+is shared with it.
 
 The question throughout: **when the treatment effect varies between people, which
 estimators recover that variation, and under what conditions do they stop
-working?** Each folder answers one version of it — as sample size shrinks, as the
-outcome becomes binary or time-to-event, as covariates go missing, and when an
-interval rather than a point estimate is needed.
+working?** Each folder answers one version of it — as sample size shrinks, as
+covariates go missing, and when an interval rather than a point estimate is
+needed.
 
-## Where each result in the thesis comes from
+## Where each result comes from
 
 Keyed by topic. Every study folder has an `ADEMP.md` with its design and the
 reasons for it (aims, data-generating mechanisms, estimands, methods,
@@ -23,10 +25,6 @@ performance measures), and a README for running it.
 | Do CATE intervals reach their nominal coverage? | `sample_size/confidence_intervals/{continuous,binary}/`, with `optimal_sf/` choosing the half-sample fraction | figures `thesis_figures/ss_ci.R`; tables `thesis_tables/ss_ci_tables.R` |
 | What do missing covariates do, and which handling method is best? | `missing/{continuous,binary}/` | figures `thesis_figures/missing.R`; tables `thesis_tables/miss_tables.R` |
 | How should an interval be built after multiple imputation? | `missing/ci_example/` | figures `thesis_figures/miss_cts_ci.R` |
-| Do the estimators work with competing risks (the target setting)? | `competing_risk/` (and `competing_risk/single_event/`, the same without the competing event) | figures `thesis_figures/surv.R`; tables `thesis_tables/surv_tables.R` |
-| Why does the code use the crossfitting strategy it does? | `crossfitting/` (and `crossfitting/confidence_intervals/`) | report `crossfitting/cf_results.qmd` |
-| Can a cheap proxy score pick the right CATE learner? | `model_evaluation/` | report `model_evaluation/me_results.qmd` |
-| Do subgroups, CATE variance and variable importance found at an interim analysis replicate on the rest of the trial? | `validation/{continuous,binary}/` | report `validation/val_results.qmd` (Quarto `outcome` and `scenario` params) |
 
 The shared code is in `R/`; the layout section below says what is where.
 
@@ -48,12 +46,11 @@ conventions the text states. It needs no results.
 **2. Rebuild the figures and tables from the metrics files (a laptop).** Each
 study's metrics step writes a small `*_metrics.RDS` into its results folder,
 and the scripts in `results_processing/` read only those, for example
-`../results/competing_risk/surv_metrics.RDS` and
 `../results/correlated/continuous/cts_corr_metrics.RDS`. With those in place:
 
 ```bash
-cd results_processing/thesis_figures && Rscript surv.R
-cd ../thesis_tables && Rscript surv_tables.R
+cd results_processing/thesis_figures && Rscript sample_size.R
+cd ../thesis_tables && Rscript ss_tables.R
 ```
 
 `results_processing/README.md` lists which script reads which study. The
@@ -78,7 +75,7 @@ collect, metrics).
 Results are large, so they are written **outside the repository**, next to it:
 
 ```
-<parent>/drf_sims/       this repository
+<parent>/ss_missing_sims/  this repository
 <parent>/results/        per-run files, <study>/<parameters>/res_sim_<run>.RDS
                          and each study's collected *_all.RDS and *_metrics.RDS
 ```
@@ -112,12 +109,7 @@ R/                    shared library - every study sources from here
 sample_size/          continuous and binary outcomes, sample size sweep,
                       correlated covariates at rho 0 / 0.5
                       (continuous, binary, confidence_intervals/, snr/)
-competing_risk/       competing risks - the target setting
 missing/              missing covariates (continuous, binary, CI example)
-crossfitting/         compared double crossfitting against cheaper alternatives
-model_evaluation/    does cheap proxy scoring pick the right CATE learner?
-validation/           do CATE subgroups/variance/importance found at an interim
-                      analysis replicate on the rest of the trial? (continuous)
 results_processing/   thesis figures and tables
 tests/                quick invariant checks (Rscript tests/run_tests.R)
 docs/                 DEVLOG.md - bug ledger and re-run history
@@ -157,10 +149,7 @@ scenarios (`R/dgm_scenarios.R`). The four the chapters report come first:
 | 10 | exponential in X4 |
 
 Results saved before 2026-09-26 use older scenario numbers; the map is in
-`docs/DEVLOG.md`. The missing-data studies use scenarios 1–6. The subset
-studies run: `crossfitting/` 1, 4, 6, 8; `model_evaluation/` 1–4;
-`crossfitting/confidence_intervals/` 1, 4, 8; `validation/continuous/` and
-`validation/binary/` 2–4.
+`docs/DEVLOG.md`. The missing-data studies use scenarios 1–6.
 
 Both outcomes are one model, `E[Y | x, W] = m0(x) + W·τ(x)`. For a binary
 outcome the treatment effect is on the **risk-difference** scale, the scale of
@@ -179,14 +168,7 @@ allow. See `sample_size/ADEMP.md`.
 | DR-Oracle | true outcome model, known propensity |
 | DR-Semi-Oracle | known propensity, estimated outcome model |
 
-Competing risks adds IPW-transformed RMST, cause-specific and subdistribution
-causal survival forests, and pseudo-value approaches — see
-`competing_risk/ADEMP.md`.
-
-`crossfitting/` compared double crossfitting (fitting nuisances over all
-`C(V,2)` fold pairs, 45 fits at `V = 10` rather than 10) against cheaper
-alternatives for DR-RF, DR-SL and causal forest. Based on that comparison,
-`R/cate_models.R` uses, per method:
+The crossfitting strategy `R/cate_models.R` uses, per method:
 
 - **DR-RF, DR-Oracle, DR-Semi-Oracle** — whole-sample, out-of-bag: outcome
   forests fit separately in each arm (a T-learner, `t_learner_rf`; each unit's
@@ -199,9 +181,6 @@ alternatives for DR-RF, DR-SL and causal forest. Based on that comparison,
   (`nuisance_sl` / `stage_2_sl`), rather than double-crossfit nuisances
   feeding a separately-split stage 2. The outcome model is one SuperLearner
   per arm, and each nuisance has its own library (`R/sl_library.R`).
-
-See `crossfitting/README.md` for the full arm comparison behind this choice.
-
 ## Metrics
 
 **Point estimation** — bias, ATE bias, MSE, RMSE, MAE, correlation, Spearman
@@ -251,7 +230,6 @@ needed to read or run the code.
 Rscript tests/run_tests.R               # quick invariants, no results needed
 Rscript R/regression_check.R baseline   # before touching anything
 Rscript R/regression_check.R verify     # after - every study identical
-Rscript crossfitting/cf_testing.R       # independent check of the estimators
 ```
 
 An intentional behaviour change (like the crossfitting strategy switch above)
@@ -280,17 +258,15 @@ versions that ran:
 
 | | version | | version |
 |---|---|---|---|
-| R | 4.3.2 | `randomForestSRC` | 3.2.2 |
-| `grf` | 2.4.0 | `pseudo` | 1.4.3 |
-| `SuperLearner` | 2.0-29 | `mice` | 3.17.0 |
-| `GenericML` | 0.2.2 | `missForest` | 1.5 |
-| `coin` | 1.4-3 | `xgboost` | 1.7.11.1 |
-| `ranger`, `glmnet`, `gam`, `earth` | 0.17.0, 4.1-8, 1.22-5, 5.3.4 | `SHAPforxgboost` | 0.2.0 |
-| `future`, `furrr` | 1.67.0, 0.3.1 | `h2o` | 3.44.0.3 |
+| R | 4.3.2 | `mice` | 3.17.0 |
+| `grf` | 2.4.0 | `missForest` | 1.5 |
+| `SuperLearner` | 2.0-29 | `ranger`, `glmnet`, `gam`, `earth` | 0.17.0, 4.1-8, 1.22-5, 5.3.4 |
+| `GenericML` | 0.2.2 | `future`, `furrr` | 1.67.0, 0.3.1 |
+| `coin` | 1.4-3 | | |
 
 **The local machine is not the same.** Smoke tests, `tests/run_tests.R` and
 `R/regression_check.R` were run locally on R 4.5.3 with newer packages (for
-example `grf` 2.5.0, `mice` 3.19.0, `randomForestSRC` 3.9.0, `xgboost` 3.2.1.1).
+example `grf` 2.5.0, `mice` 3.19.0).
 Anything checked only locally, such as the `grf` weight-scale behaviour noted in
 `R/missingness.R`, may differ on the cluster. Use `environment.yml` to reproduce
 the cluster's numbers.

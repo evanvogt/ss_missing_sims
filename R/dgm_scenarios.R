@@ -399,8 +399,7 @@ check_mech <- function(mech) {
 }
 
 # ---- correlated covariates ----------------------------------------------------
-# Used by the missing-data sets, the correlated sample-size sets, and
-# competing_risk/surv_dgm.R (which keeps X1-X3 and X01-X03 and drops X4/X5).
+# Used by the missing-data sets and the correlated sample-size sets.
 
 # the copula's latent columns, in draw order
 COPULA_VARS <- c("X1", "X2", "X3", "X4", "X5", "X01", "X02", "X03")

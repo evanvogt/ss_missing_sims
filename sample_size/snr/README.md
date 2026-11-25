@@ -1,13 +1,11 @@
 # Correlated binary: signal-to-noise check
 
 Does the DR-learner close the gap on the causal forest when there is more
-signal? `results_processing/thesis_figures/rel_eff_snr.R` plots the binary
-DR-learners against the causal forest by SD(τ)/SD(noise). In the main study
-(`../binary/`, ρ = 0.5) that ratio is at most 0.2 in scenarios 1–4. The binary noise
-is Bernoulli, about 0.46 whatever the DGM, so SNR can only rise through
-SD(τ). This check moves away from the main study in two directions, one at a
-time, as `competing_risk/snr/` does: a larger HTE (higher SNR) and a larger n
-(more data at the same SNR).
+signal? In the main study (`../binary/`, ρ = 0.5) the SNR, SD(τ)/SD(noise),
+is at most 0.2 in scenarios 1–4. The binary noise is Bernoulli, about 0.46
+whatever the DGM, so SNR can only rise through SD(τ). This check moves away
+from the main study in two directions, one at a time: a larger HTE (higher
+SNR) and a larger n (more data at the same SNR).
 
 | | |
 |---|---|
@@ -33,7 +31,7 @@ factorial grid. Run varies fastest, so each cell is a block of 100 rows:
 So index 101 is scenario 2 ×1 run 1, 1201 is scenario 4 ×3 run 1, and 2101 is
 n = 4000 scenario 1 run 1. Scenario 1 has no HTE, so it is on the n axis only.
 
-Population SNR is `rel_eff_snr.R`'s definition, SD(τ) / sqrt(E[p(1 − p)]),
+Population SNR is SD(τ) / sqrt(E[p(1 − p)]),
 computed on the clamped truth. These figures are from `R/bin_verify_hte.R`
 check 8 (10^5 draws); `bin_snr_metrics.R` recomputes them on 10^6 draws:
 
@@ -88,7 +86,7 @@ with no SuperLearner library:
 | `dr_oracle` | DR-learner with the true (clamped) outcome model and propensity: the stage-2 floor |
 | `t_random_forest` | derived at metrics time from `dr_random_forest`'s stage 1 (`add_t_learners()`) |
 
-Unlike competing_risk/snr's semi-oracle twins, `dr_semi_oracle` refits its own
+`dr_semi_oracle` refits its own
 outcome forests (`t_learner_rf()`) rather than reusing `nuisance_rf`'s. Its
 gap to `dr_random_forest` is therefore the propensity plus forest Monte Carlo
 noise. The "base" profile keeps the BLP and independence tests, so test power

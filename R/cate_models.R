@@ -13,7 +13,7 @@
 # Every oracle formula in R/dgm_scenarios.R returns the outcome mean (the risk,
 # for a binary outcome), so the oracle arm applies no link.
 #
-# Crossfitting strategy, chosen by crossfitting/'s comparison of alternatives:
+# Crossfitting strategy:
 #   dr_random_forest, dr_oracle, dr_semi_oracle  whole-sample OOB, "oob_oob":
 #     a T-learner outcome model (t_learner_rf - one forest per arm) with no
 #     sample splitting, each unit's own-arm prediction out-of-bag and its
@@ -34,7 +34,7 @@ library(furrr)
 library(dplyr)
 
 source(here::here("R", "utils.R"))        # collate_predictions, setup_rng_stream
-source(here::here("R", "bootstrap_ci.R")) # cf_half_boot, rf_half_boot
+source(here::here("R", "bootstrap_ci.R")) # cf_oob_half_boot, rf_oob_half_boot
 source(here::here("R", "sl_library.R"))   # as_sl_libs, sl_fit_predict, pretest_superlearner
 
 # ---- orchestration profiles -------------------------------------------------
@@ -298,9 +298,7 @@ cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
 
 #' One arm's outcome forest: a regression forest on the rows with W == arm
 #'
-#' The per-arm fit shared by t_learner_rf (whole sample) and
-#' t_learner_rf_split (one train/test split), so the two differ only in which
-#' rows they are handed and how they predict.
+#' The per-arm fit inside t_learner_rf.
 arm_forest <- function(X, Y, W, arm, ipw = NULL, num.threads = NULL) {
   in_arm <- W == arm
   regression_forest(X[in_arm, , drop = FALSE], Y[in_arm],
@@ -313,8 +311,6 @@ arm_forest <- function(X, Y, W, arm, ipw = NULL, num.threads = NULL) {
 #' Whole-sample, no splitting. A unit's prediction from its own arm's forest is
 #' out-of-bag; its prediction from the other arm's forest is an ordinary
 #' newdata prediction from a forest that never saw it - so both are honest.
-#' This is the "oob_oob" arm of crossfitting/cf_models.R, which calls it
-#' (through nuisance_rf) rather than keeping its own copy.
 #' @return list(Y0.hat, Y1.hat), each length n
 t_learner_rf <- function(X, Y, W, ipw = NULL, num.threads = NULL) {
   n_obs <- nrow(X)
@@ -332,34 +328,10 @@ t_learner_rf <- function(X, Y, W, ipw = NULL, num.threads = NULL) {
   list(Y0.hat = Y0.hat, Y1.hat = Y1.hat)
 }
 
-#' T-learner outcome model with regression forests, for one train/test split
-#'
-#' One forest per arm, each fit on that arm's training rows only and predicting
-#' every test row. Used only by crossfitting/cf_models.R's crossfit arms (dcf,
-#' scf_*), which then differ from the whole-sample t_learner_rf only in
-#' splitting.
-#' @param in_train,in_test logical row masks
-#' @return list(Y0.hat, Y1.hat), each of length sum(in_test)
-t_learner_rf_split <- function(X, Y, W, in_train, in_test, ipw = NULL,
-                               num.threads = NULL) {
-  X_train <- X[in_train, , drop = FALSE]
-  X_test <- X[in_test, , drop = FALSE]
-  ipw_train <- if (!is.null(ipw)) ipw[in_train] else NULL
-  arm_pred <- function(arm) {
-    forest <- arm_forest(X_train, Y[in_train], W[in_train], arm, ipw_train, num.threads)
-    predict(forest, newdata = X_test)$predictions
-  }
-  # control arm first, as in t_learner_rf
-  Y0.hat <- arm_pred(0)
-  Y1.hat <- arm_pred(1)
-  list(Y0.hat = Y0.hat, Y1.hat = Y1.hat)
-}
-
 #' Whole-sample OOB nuisance estimation with regression forests (T-learner)
 #'
 #' No sample splitting: t_learner_rf supplies Y0.hat/Y1.hat, and two more
-#' whole-sample forests supply W.hat and Y.hat.cf, both taken out-of-bag. This
-#' is the "oob_oob" arm of crossfitting/cf_models.R.
+#' whole-sample forests supply W.hat and Y.hat.cf, both taken out-of-bag.
 #'
 #' @param X_ps optional propensity-only covariates, added to X for W.hat alone
 #'   (see cbind_ps)
@@ -384,9 +356,7 @@ nuisance_rf <- function(X, Y, W, ipw = NULL, num.threads = NULL, X_ps = NULL) {
 #'
 #' One SuperLearner per arm on X, each fit on that arm's training rows only
 #' and predicting every test row, plus a propensity SuperLearner on all the
-#' training rows. The per-split body of nuisance_sl, shared with
-#' crossfitting/cf_models.R's double-crossfit arm so that its fold-pair fits
-#' are the production estimator's.
+#' training rows. The per-split body of nuisance_sl.
 #'
 #' @param X covariates, as a data frame
 #' @param in_train,in_test logical row masks
@@ -395,8 +365,7 @@ nuisance_rf <- function(X, Y, W, ipw = NULL, num.threads = NULL, X_ps = NULL) {
 #'   propensity SuperLearner alone (see cbind_ps)
 #' @return list(po, Y.hat, Y0.hat, Y1.hat, W.hat) at the test rows, and libs -
 #'   the pretested libraries list(Y0 = , Y1 = , W = ) for dropped_table().
-#'   Callers take the fields they need by name; Y1.hat is for
-#'   model_evaluation/me_models.R's SL1, which stores both arms' predictions.
+#'   Callers take the fields they need by name.
 sl_split_fit <- function(X, Y, W, in_train, in_test, sl_lib, ipw = NULL,
                          family = gaussian(), X_ps = NULL) {
 
@@ -454,8 +423,7 @@ sl_split_fit <- function(X, Y, W, in_train, in_test, sl_lib, ipw = NULL,
 #'
 #' One split, shared with the stage-2 regression via the same fold_indices
 #' (see run_dr_superlearner / stage_2_sl) rather than double-crossfit
-#' nuisances feeding a separately-split stage 2 - the "scf_scf" arm of
-#' crossfitting/cf_models.R, which calls this directly. The outcome model is a
+#' nuisances feeding a separately-split stage 2. The outcome model is a
 #' T-learner - see sl_split_fit.
 #'
 #' @param sl_lib list(W = , Y = , tau = ) - see as_sl_libs(). The pretest's
@@ -532,8 +500,7 @@ stage_2_sl <- function(X, po, fold_indices, fold_list, sl_lib, ipw = NULL) {
 #' Causal forest using grf's own internal cross-fitting
 #'
 #' No externally-supplied nuisances: leaving Y.hat/W.hat NULL makes grf
-#' cross-fit them internally, and tau is grf's own out-of-bag prediction. This
-#' is the "cf_default" arm of crossfitting/cf_models.R.
+#' cross-fit them internally, and tau is grf's own out-of-bag prediction.
 #'
 #' `nuisances` is only used for the BLP/independence tests below - it is the
 #' nuisance_rf() object shared with dr_random_forest, not what fits the forest.

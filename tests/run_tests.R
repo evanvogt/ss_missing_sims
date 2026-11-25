@@ -8,7 +8,7 @@
 # failing - a changed DGM, a grid that no longer matches its jobscript, a
 # formula typo in an interval, a metric with the wrong sign. They need no
 # results, so they run on a laptop or the login node. The cluster-only
-# estimator checks are R/regression_check.R and crossfitting/cf_testing.R.
+# estimator check is R/regression_check.R.
 #
 # Exit status is non-zero if any check fails.
 
@@ -176,10 +176,6 @@ check("sl_plan leaves the SuperLearner arm's estimates unchanged and restores th
         identical(fit_seq$dr_superlearner$tau, fit_ms$dr_superlearner$tau) &&
         identical(fit_seq$nuisances_sl, fit_ms$nuisances_sl) &&
         inherits(plan(), "sequential"))
-
-suppressPackageStartupMessages(source(here("crossfitting", "cf_models.R")))
-check("sourcing crossfitting/cf_models.R leaves the shared stage2_whole_rf alone",
-      all(c("ipw", "Z_query") %in% names(formals(stage2_whole_rf))))
 
 # ---- result ------------------------------------------------------------------------------
 cat("\n")
