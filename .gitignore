@@ -13,6 +13,8 @@ ssh*
 # ignore random test bits (scoped to scratch/ - a repo-wide *test*.* rule would
 # also hide tests/run_tests.R)
 scratch/*test*
+# pilot timings (tests/pilot_miss.sh)
+tests/pilot_out/
 # regression harness baselines - machine-local, re-captured not shared
 .regression_baseline/
 # old things that will not be used/updated

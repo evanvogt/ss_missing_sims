@@ -20,7 +20,9 @@ ALPHA   <- 0.05
 study <- study_config(
   name     = "missing/continuous",
   prefix   = "cts_miss",
-  res_path = file.path(dirname(here()), "results", "missing", "continuous"),
+  # MISS_RES_PATH: tests/pilot_miss.sh writes its pilot runs elsewhere
+  res_path = Sys.getenv("MISS_RES_PATH",
+                        file.path(dirname(here()), "results", "missing", "continuous")),
   grid        = missing_grid(CI_RUNS),
   path_cols   = c("scenario", "n", "type", "prop", "mechanism", "method"),
   n_sims      = 500,
