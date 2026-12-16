@@ -76,6 +76,17 @@ for (set in c("binary", "binary_corr_0", "binary_corr_0.5")) {
 }
 check("binary sets: every scenario at n = 100-1000 generates valid risks", ok_risk)
 
+# binary_missing at the n each mechanism runs at: MAR at 100-1000, MNAR from 250
+ok_miss <- TRUE
+for (k in 1:5) for (n in c(100, 250, 500, 1000)) for (mech in c("MAR", "MNAR-Y0", "MNAR-tau")) {
+  if ((mech != "MAR" && n == 100) || (k == 1 && mech == "MNAR-tau")) next
+  ok_miss <- ok_miss && !inherits(
+    try(generate_scenario_data(k, n, "binary_missing", mech = mech), silent = TRUE),
+    "try-error")
+}
+check("binary_missing: every scenario, mechanism and n it runs at generates valid risks",
+      ok_miss)
+
 # hte_mult (the SNR check's lever) and the risk clamp (binary_snr only) leave
 # every other study's DGM exactly as it was
 same <- TRUE
@@ -176,6 +187,73 @@ check("sl_plan leaves the SuperLearner arm's estimates unchanged and restores th
         identical(fit_seq$dr_superlearner$tau, fit_ms$dr_superlearner$tau) &&
         identical(fit_seq$nuisances_sl, fit_ms$nuisances_sl) &&
         inherits(plan(), "sequential"))
+
+# ---- 7. the missing-data grid ------------------------------------------------------------
+cat("\nMissing-data grid\n")
+g <- missing_grid()
+cells <- do.call(paste, g[, c("scenario", "n", "mechanism", "method")])
+check("missing_grid: 191,500 rows, 500 runs in every cell",
+      nrow(g) == 191500 && all(table(cells) == 500))
+check("missing_grid: scenario 1 has no MNAR-tau; n = 100 is complete_data under MAR only",
+      !any(g$scenario == 1 & g$mechanism == "MNAR-tau") &&
+        all(g$method[g$n == 100] == "complete_data" & g$mechanism[g$n == 100] == "MAR"))
+check("missing_grid: runs 1-100 come before every run beyond 100 (intervals first)",
+      all(g$run[seq_len(38300)] <= 100) && all(g$run[-seq_len(38300)] > 100))
+
+# ---- 8. test sample, predictions at fixed points, weighted bands -------------------------
+cat("\nTest sample and predictions\n")
+cn <- c("X1", "X2", "X3", "X4", "X5", "X01", "X02", "X03", "X04", "X05", "X1_missing")
+ts1 <- build_test_sample(2, "continuous_missing", 250, 200, cn)
+set.seed(99); seed_before <- .Random.seed
+ts2 <- build_test_sample(2, "continuous_missing", 250, 200, cn)
+check("build_test_sample is the same from any RNG state and leaves the state as it was",
+      identical(ts1, ts2) && identical(.Random.seed, seed_before) &&
+        all(ts1$Z$X1_missing == 0))
+
+dat <- generate_scenario_data(2, 150, "continuous_missing", mech = "MAR", seed = 5)$dataset
+covs <- names(dat)[-c(1, 2)]
+Zq <- build_query_grid(2, "continuous_missing", covs)
+Zt <- build_test_sample(2, "continuous_missing", 150, 40, covs)$Z
+fit_ci <- function(...) {
+  setup_rng_stream(4)
+  suppressWarnings(capture.output(res <- cate_methods(
+    dat, n_folds = 3, sl_lib = c("SL.mean", "SL.glm"), profile = "ci",
+    models = c("causal_forest", "dr_random_forest", "dr_superlearner"),
+    ci = list(boot = 4, sf = 0.5, alpha = 0.05), num.threads = 1, ...)))
+  res
+}
+with_test <- fit_ci(Z_query = Zq, Z_test = Zt)
+grid_only <- fit_ci(Z_query = Zq)
+sizes_ok <- all(vapply(with_test[c("causal_forest", "dr_random_forest", "dr_superlearner")],
+                       function(m) length(m$tau_grid) == nrow(Zq) &&
+                         length(m$tau_test) == nrow(Zt), logical(1)))
+bands_ok <- all(vapply(with_test[c("causal_forest", "dr_random_forest")],
+                       function(m) length(m$grid_lb) == nrow(Zq) &&
+                         ncol(m$grid_draws) == 4, logical(1)))
+check("Z_test adds tau_test to every arm, leaving the grid predictions and bands on Z_query",
+      sizes_ok && bands_ok &&
+        identical(with_test$dr_random_forest$tau_grid, grid_only$dr_random_forest$tau_grid) &&
+        identical(with_test$dr_random_forest$grid_lb, grid_only$dr_random_forest$grid_lb) &&
+        identical(with_test$dr_superlearner$tau_grid, grid_only$dr_superlearner$tau_grid))
+
+# the bootstraps refit with the weights the estimator used; weights of 1 are no weights
+Xd <- as.matrix(dat[, covs]); pod <- rnorm(150); taud <- rnorm(150)
+setup_rng_stream(4)
+b_unw <- rf_oob_half_boot(Xd, dat$Y, dat$W, pod, taud, CI_boot = 4)
+setup_rng_stream(4)
+b_w1 <- rf_oob_half_boot(Xd, dat$Y, dat$W, pod, taud, CI_boot = 4, ipw = rep(1, 150))
+setup_rng_stream(4)
+b_w2 <- rf_oob_half_boot(Xd, dat$Y, dat$W, pod, taud, CI_boot = 4, ipw = runif(150, 0.5, 2))
+check("rf_oob_half_boot: ipw = 1 gives the unweighted band, other weights change it",
+      identical(b_unw$hb_lb, b_w1$hb_lb) && !identical(b_unw$hb_lb, b_w2$hb_lb))
+
+# grid bands pool under grid_ names, the same way as the per-unit bands
+one_grid <- combine_mi_ci(list(list(causal_forest = list(tau_grid = tau, grid_draws = draws))),
+                          "causal_forest", alpha = 0.05, grid = TRUE)
+check("combine_mi_ci(grid = TRUE) returns the three strategies' grid_ bands only",
+      identical(sort(names(one_grid)),
+                sort(paste0("grid_", c("lb", "ub"), rep(c("_pooled", "_mib", "_hybrid"), each = 2)))) &&
+        isTRUE(all.equal(one_grid$grid_lb_hybrid, ref$hb_lb)))
 
 # ---- result ------------------------------------------------------------------------------
 cat("\n")

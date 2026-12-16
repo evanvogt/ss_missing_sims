@@ -141,12 +141,16 @@ ps_oob <- function(X, X_ps, W, num.threads = NULL) {
 #'   threads and whose memory sets the limit. Setting a plan shuts down the
 #'   previous plan's workers, so the arm starts in fresh processes. Results are
 #'   unchanged: furrr's seeds do not depend on the number of workers.
+#' @param Z_test optional covariate rows like Z_query, for a fixed test sample
+#'   (R/dgm_scenarios.R's build_test_sample()). Each arm predicts there from the
+#'   same fitted model and returns `tau_test`; the bootstrap bands stay on
+#'   Z_query's rows.
 cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
                          family = gaussian(), ipw = NULL, ci = NULL,
                          profile = c("base", "ci", "missing"),
                          num.threads = NULL, verbose_timing = FALSE,
                          Z_query = NULL, models = NULL, X_ps = NULL,
-                         sl_plan = NULL) {
+                         sl_plan = NULL, Z_test = NULL) {
 
   profile <- match.arg(profile)
   p <- PROFILES[[profile]]
@@ -166,6 +170,18 @@ cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
   n_obs <- nrow(X)
 
   Z_query_mat <- if (!is.null(Z_query)) as.matrix(Z_query) else NULL
+  Z_test_mat <- if (!is.null(Z_test)) as.matrix(Z_test) else NULL
+  # each arm predicts at the grid and test rows together (Z_pred); split_pred()
+  # then separates them, so the bootstraps see the grid rows only
+  Z_pred <- rbind(Z_query_mat, Z_test_mat)
+  n_grid <- NROW(Z_query_mat)
+  split_pred <- function(res) {
+    if (is.null(Z_test_mat) || is.null(res$tau_grid)) return(res)
+    all_rows <- res$tau_grid
+    res$tau_test <- all_rows[n_grid + seq_len(nrow(Z_test_mat))]
+    res$tau_grid <- if (n_grid > 0) all_rows[seq_len(n_grid)] else NULL
+    res
+  }
 
   fold_indices <- sort(seq(n_obs) %% n_folds) + 1
   fold_list <- unique(fold_indices)
@@ -194,36 +210,38 @@ cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
     cat("Running Causal Forest...\n")
     # with propensity-only covariates the forest takes nuisance_rf's propensity
     # (fit on X and X_ps) instead of fitting its own on X alone
-    results$causal_forest <- time_step("causal_forest",
+    results$causal_forest <- split_pred(time_step("causal_forest",
       run_causal_forest(X, Y, W, nuisances_rf, ipw,
                         variance = p$cf_variance,
-                        tests = p$tests, num.threads = num.threads, Z_query = Z_query_mat,
-                        W.hat = if (!is.null(X_ps)) nuisances_rf$W.hat))
+                        tests = p$tests, num.threads = num.threads, Z_query = Z_pred,
+                        W.hat = if (!is.null(X_ps)) nuisances_rf$W.hat)))
     if (!is.null(ci)) {
       cat("Running Causal Forest bootstrap... \n")
       results$causal_forest <- c(results$causal_forest,
         time_step("causal_forest_ci",
           cf_oob_half_boot(X, Y, W, results$causal_forest, results$causal_forest$tau,
                            ci$boot, ci$sf, ci$alpha,
-                           Z_query = Z_query_mat, tau_grid = results$causal_forest$tau_grid)))
+                           Z_query = Z_query_mat, tau_grid = results$causal_forest$tau_grid,
+                           ipw = ipw)))
     }
   }
 
   if (want("dr_random_forest")) {
     cat("Running DR Random Forest...\n")
-    results$dr_random_forest <- time_step("dr_random_forest", if (p$dr_rf_tests) {
-      run_dr_random_forest(X, Y, W, nuisances_rf, ipw, num.threads = num.threads, Z_query = Z_query_mat)
+    results$dr_random_forest <- split_pred(time_step("dr_random_forest", if (p$dr_rf_tests) {
+      run_dr_random_forest(X, Y, W, nuisances_rf, ipw, num.threads = num.threads, Z_query = Z_pred)
     } else {
-      s <- stage2_whole_rf(X, nuisances_rf$po, ipw, num.threads = num.threads, Z_query = Z_query_mat)
+      s <- stage2_whole_rf(X, nuisances_rf$po, ipw, num.threads = num.threads, Z_query = Z_pred)
       list(tau = s$tau, tau_grid = s$tau_grid)
-    })
+    }))
     if (!is.null(ci)) {
       cat("Running DR RF bootstrap... \n")
       results$dr_random_forest <- c(results$dr_random_forest,
         time_step("dr_random_forest_ci",
           rf_oob_half_boot(X, Y, W, nuisances_rf$po, results$dr_random_forest$tau,
                            ci$boot, ci$sf, ci$alpha,
-                           Z_query = Z_query_mat, tau_grid = results$dr_random_forest$tau_grid)))
+                           Z_query = Z_query_mat, tau_grid = results$dr_random_forest$tau_grid,
+                           ipw = ipw)))
     }
   }
 
@@ -233,30 +251,32 @@ cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
 
   if (want("dr_oracle") && !is.null(fmla_info) && full_X_ok) {
     cat("Running DR Oracle...\n")
-    results$dr_oracle <- time_step("dr_oracle",
+    results$dr_oracle <- split_pred(time_step("dr_oracle",
       run_dr_oracle(X, Y, W, fmla_info, ipw,
                     tests = p$tests, num.threads = num.threads,
-                    Z_query = Z_query_mat))
+                    Z_query = Z_pred)))
     if (!is.null(ci)) {
       cat("Runnings Oracle bootstrap...\n")
       results$dr_oracle <- c(results$dr_oracle,
         rf_oob_half_boot(X, Y, W, results$dr_oracle$po, results$dr_oracle$tau,
                          ci$boot, ci$sf, ci$alpha,
-                         Z_query = Z_query_mat, tau_grid = results$dr_oracle$tau_grid))
+                         Z_query = Z_query_mat, tau_grid = results$dr_oracle$tau_grid,
+                         ipw = ipw))
     }
   }
 
   if (want("dr_semi_oracle") && full_X_ok) {
     cat("Running DR Semi-Oracle...\n")
-    results$dr_semi_oracle <- time_step("dr_semi_oracle",
+    results$dr_semi_oracle <- split_pred(time_step("dr_semi_oracle",
       run_dr_semi_oracle(X, Y, W, ipw, tests = p$tests, num.threads = num.threads,
-                        Z_query = Z_query_mat))
+                        Z_query = Z_pred)))
     if (!is.null(ci)) {
       cat("Running Semi-Oracle bootstrap...\n")
       results$dr_semi_oracle <- c(results$dr_semi_oracle,
         rf_oob_half_boot(X, Y, W, results$dr_semi_oracle$po, results$dr_semi_oracle$tau,
                          ci$boot, ci$sf, ci$alpha,
-                         Z_query = Z_query_mat, tau_grid = results$dr_semi_oracle$tau_grid))
+                         Z_query = Z_query_mat, tau_grid = results$dr_semi_oracle$tau_grid,
+                         ipw = ipw))
     }
   }
 
@@ -272,7 +292,8 @@ cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
                                   X_ps = X_ps)
       out <- run_dr_superlearner(X, Y, W, nuisances_sl,
                                  fold_indices, fold_list,
-                                 sl_lib, ipw, tests = p$tests)
+                                 sl_lib, ipw, tests = p$tests,
+                                 Z_pred = if (!is.null(Z_pred)) as.data.frame(Z_pred))
       # this block is a promise forced inside time_step(), but it was created
       # (and so evaluates) in cate_methods' own frame - plain `<-` reaches
       # cate_methods' `results` directly; `<<-` here would skip that frame and
@@ -283,7 +304,7 @@ cate_methods <- function(data, n_folds = 10, sl_lib = NULL, fmla_info = NULL,
       attr(nuisances_sl, "sl_dropped") <- NULL
       out$sl_dropped <- NULL
       results$nuisances_sl <- nuisances_sl
-      out
+      split_pred(out)
     })
   }
 
@@ -471,7 +492,11 @@ stage2_whole_rf <- function(X, po, ipw = NULL, num.threads = NULL, Z_query = NUL
 #' @param sl_lib list(W = , Y = , tau = ) or one character vector - see
 #'   as_sl_libs(); the tau library is used. The pretest's dropped learners are
 #'   returned as attr(tau, "sl_dropped").
-stage_2_sl <- function(X, po, fold_indices, fold_list, sl_lib, ipw = NULL) {
+#' @param Z_pred optional data.frame of covariate rows (X's columns) to predict
+#'   at as well; each fold's fit predicts there and the fits are averaged,
+#'   returned as attr(tau, "tau_grid"). NULL adds nothing.
+stage_2_sl <- function(X, po, fold_indices, fold_list, sl_lib, ipw = NULL,
+                       Z_pred = NULL) {
   n_obs <- nrow(X)
   single <- is.vector(po)
   tau_lib <- as_sl_libs(sl_lib)$tau
@@ -483,15 +508,19 @@ stage_2_sl <- function(X, po, fold_indices, fold_list, sl_lib, ipw = NULL) {
 
     y_train <- if (single) po[in_train] else po[in_train, fold]
     po_lib <- pretest_superlearner(y_train, X[in_train, ], tau_lib, gaussian())
-    po_fit <- sl_fit_predict(y_train, X[in_train, ], list(tau = X[in_fold, ]), po_lib,
+    newX <- c(list(tau = X[in_fold, ]), if (!is.null(Z_pred)) list(grid = Z_pred))
+    po_fit <- sl_fit_predict(y_train, X[in_train, ], newX, po_lib,
                              family = gaussian(), obsWeights = wts(ipw, in_train))
-    list(fold = fold, predictions = po_fit$pred$tau,
+    list(fold = fold, predictions = po_fit$pred$tau, grid = po_fit$pred$grid,
          dropped = dropped_table(list(tau = mark_failed_fit(po_lib, po_fit)), fold))
   }, .options = furrr_options(seed = TRUE))
 
   tau <- rep(NA, n_obs)
   for (result in tau_results) tau[fold_indices == result$fold] <- result$predictions
   attr(tau, "sl_dropped") <- do.call(rbind, lapply(tau_results, `[[`, "dropped"))
+  if (!is.null(Z_pred)) {
+    attr(tau, "tau_grid") <- rowMeans(do.call(cbind, lapply(tau_results, `[[`, "grid")))
+  }
   tau
 }
 
@@ -604,12 +633,15 @@ run_dr_semi_oracle <- function(X, Y, W, ipw = NULL, tests = TRUE, num.threads = 
 
 #' DR-learner with SuperLearner nuisances and second stage, sharing one split
 run_dr_superlearner <- function(X, Y, W, nuisances, fold_indices, fold_list,
-                                sl_lib, ipw = NULL, tests = TRUE) {
-  tau <- stage_2_sl(X, nuisances$po, fold_indices, fold_list, sl_lib, ipw)
+                                sl_lib, ipw = NULL, tests = TRUE, Z_pred = NULL) {
+  tau <- stage_2_sl(X, nuisances$po, fold_indices, fold_list, sl_lib, ipw, Z_pred)
   sl_dropped <- attr(tau, "sl_dropped")
+  tau_grid <- attr(tau, "tau_grid")
   attr(tau, "sl_dropped") <- NULL
+  attr(tau, "tau_grid") <- NULL
 
   out <- list(tau = tau, sl_dropped = sl_dropped)
+  if (!is.null(tau_grid)) out$tau_grid <- tau_grid
   if (tests) {
     out$BLP_whole <- run_blp_whole(Y, W, nuisances$W.hat, nuisances$Y0.hat, tau)
     out$independence_cate <- run_independence_test_whole(X, tau)
@@ -840,6 +872,12 @@ combine_mi <- function(res_list, model) {
   res$tau <- rowMeans(tau_mat)
   res$tau_mi <- unname(tau_mat)
 
+  # fixed-point predictions (query grid, test sample), when the fits made them
+  for (f in c("tau_grid", "tau_test")) {
+    pts <- lapply(res_list, function(x) x[[model]][[f]])
+    if (!any(vapply(pts, is.null, logical(1)))) res[[f]] <- rowMeans(do.call(cbind, pts))
+  }
+
   b_var <- apply(tau_mat, 1, var)
   res$variance_between <- b_var
 
@@ -919,4 +957,31 @@ mi_test_table <- function(res_list, model, data_list) {
       indep_po_p      = indep(m$independence_po, "p_value")
     )
   }))
+}
+
+#' Pool one multiple_imputation run's per-imputation fits
+#'
+#' Per model: combine_mi() (point estimates and Rubin variance), the HTE tests
+#' unpooled (mi_test_table()), and, when `ci` is set, the bootstrap bands pooled
+#' three ways over the units and over the query grid (combine_mi_ci()).
+#'
+#' @param res_list one run_all_cate_methods result per imputation
+#' @param data_list the imputed datasets, in the same order
+#' @param models the models to pool
+#' @param ci NULL, or list(alpha = ) when the fits carry bootstrap bands
+pool_mi_results <- function(res_list, data_list, models, ci = NULL) {
+  out <- list()
+  for (m in models) {
+    out[[m]] <- combine_mi(res_list, m)
+    if (!is.null(ci)) {
+      bands <- combine_mi_ci(res_list, m, ci$alpha)
+      bands[c("tau", "cf_variance")] <- NULL   # combine_mi() has them
+      out[[m]] <- c(out[[m]], bands)
+      if (!is.null(res_list[[1]][[m]]$grid_draws)) {
+        out[[m]] <- c(out[[m]], combine_mi_ci(res_list, m, ci$alpha, grid = TRUE))
+      }
+    }
+    out[[m]]$mi_tests <- mi_test_table(res_list, m, data_list)
+  }
+  out
 }

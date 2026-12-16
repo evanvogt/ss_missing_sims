@@ -41,29 +41,27 @@ show the floor. The split is the amputation's, so the complete units are a
 different set under each mechanism: compare mechanisms through the ratios to
 `complete_data`, not through absolute `_cu` / `_iu` values.
 
-Unlike the sample-size studies in `sample_size/`, this design holds
-the sample size fixed and varies the missingness instead. There is therefore no
-sample-size axis in any figure below:
+The figures below are for n = 500 (the metrics also hold n = 100–1000). The
+design:
 
 | | |
 |---|---|
-| scenarios | 1–5 — the main study's scenarios 1–5, same numbers |
-| n | 500 |
+| scenarios | 1–5 |
+| n | 500 shown here; `complete_data` 100–1000, every method 250–1000 in the metrics |
 | type | `both` (prognostic and predictive covariates amputated) |
 | prop | 0.3 |
 | mechanism | MAR, MNAR-Y0, MNAR-τ |
 | method | 8 handling methods + `complete_data` reference |
-| runs | 100 |
+| runs | 500 (bands on runs 1–100) |
 
-**Scenario numbering is the main study's.** Scenario *k* here is scenario *k*
-in `sample_size/`; this study runs 1–5. Full design in `missing/ADEMP.md`.
+Full design in `missing/ADEMP.md`.
 
 ```{r binary-scale, results = "asis"}
 if (params$outcome == "binary") cat(
   "The outcome is binary, so every effect below is a **risk difference**, and the",
   "truth is on the probability scale. The DGM puts the treatment effect on that",
-  "scale directly — control risk bounded in [0.34, 0.70], `P(Y = 1) = m0(x) + W·τ(x)`",
-  "— so X1 and X2 are purely prognostic (see `sample_size/ADEMP.md`). The oracle",
+  "scale directly — control risk bounded in [0.40, 0.60], `P(Y = 1) = m0(x) + W·τ(x)`",
+  "— so X1 and X2 are purely prognostic (see `missing/ADEMP.md`). The oracle",
   "formula from `get_binary_oracle_info()` returns the risk itself.\n")
 ```
 
@@ -112,7 +110,9 @@ path <- here()
 res_path <- file.path(dirname(path), "results", "missing", params$outcome)
 P <- c(continuous = "cts", binary = "bin")[[params$outcome]]   # file prefix
 
-metrics <- readRDS(file.path(res_path, paste0(P, "_miss_metrics.RDS")))
+# n = 500 only: the files also hold n = 100-1000, which no figure here shows
+metrics <- readRDS(file.path(res_path, paste0(P, "_miss_metrics.RDS"))) %>%
+  filter(n == 500)
 
 # n / type / prop are single-valued in this design, so nothing facets on them -
 # but they stay in the grouping so this survives a grid that gains a level
@@ -398,6 +398,7 @@ independence test's power.
 
 ```{r true-cate-data}
 true_cate_tests <- readRDS(file.path(res_path, paste0(P, "_miss_true_cate_tests.RDS"))) %>%
+  filter(n == 500) %>%
   apply_labels(MISS_SCENARIO_LABELS) %>%
   mutate(n = factor(n), prop = factor(prop)) %>%
   droplevels()
@@ -446,7 +447,7 @@ Best linear predictor test of heterogeneity, against the nominal 5% significance
 threshold (dashed line) — where the CATE truly varies, low p-values indicate the
 model detects it; in the Null scenario, p-values should sit uniform on [0, 1].
 Two versions of the p-value for the BLP's beta.2 (see
-`sample_size/ADEMP.md`, "Heterogeneity tests"): `BLP_p` is two-sided with
+`missing/ADEMP.md`, "Heterogeneity tests"): `BLP_p` is two-sided with
 constant-variance SEs, as computed when the models were fitted; `BLP_p_os` is
 one-sided (H1: beta.2 > 0) with HC3 SEs, recomputed at metrics time from the
 saved nuisances.

@@ -11,7 +11,7 @@
 # BINARY OUTCOMES ARE ON THE RISK-DIFFERENCE SCALE: P(Y = 1 | x, W) =
 # m0(x) + W * tau(x), with the control risk m0 bounded in [p0_lo, p0_hi] so the
 # treated risk stays inside [0, 1] (control_mean(), RD_SCALE). The CATE is then
-# exactly te_expr. sample_size/ADEMP.md has the reasoning.
+# exactly te_expr. missing/ADEMP.md has the reasoning.
 #
 # DRAW ORDER IS PART OF THE CONTRACT. Every study seeds with setup_rng_stream()
 # and reproduces runs by index, so the sequence of random draws must not
@@ -128,19 +128,14 @@ ORACLE_RD <- paste0(RD_CONTROL, c(
 RD_SCALE <-c(NA, 0.082, 0.051, 0.204, 0.137, 0.075, 0.082, 0.137, 0.164, 0.596)
 RD_EPS <- 0.01
 
-# missing/binary's own scale, for its scenarios 1-6 at n = 500. Each
-# RD_SCALE_MISS[k] is min(RD_SCALE[k], the largest value, floored to 3 dp, that
-# keeps every treated risk inside [RD_EPS, 1 - RD_EPS] at n = 500 with
-# bU * tanh(U) added under either MNAR mechanism). So the HTE is RD_SCALE's
-# wherever the bounds allow it, and only scenario 4 - where the MNAR ceiling
-# binds - is smaller.
-# BU_MISS is the largest bU, to 2 dp, that leaves every floor-bound scenario
-# (2, 3, 5, 6) its RD_SCALE: n = 500's smaller planned RD frees floor room that
-# n = 100 needs in the main studies, and U spends it. The larger bU is what
-# makes the binary MNAR mechanisms more than MCAR (missing/binary/README.md).
-# bin_verify_hte.R re-derives both.
+# missing/binary's own scale, for its scenarios 1-6. RD_SCALE_MISS[k] is the
+# largest value, floored to 3 dp, that keeps every treated risk inside
+# [RD_EPS, 1 - RD_EPS] under MAR at n = 100-1000 and under MNAR (bU * tanh(U)
+# added, either mechanism) at n = 250-1000. It is not capped at RD_SCALE.
+# BU_MISS is the MNAR coefficient on U.
+# bin_verify_hte.R re-derives RD_SCALE_MISS.
 BU_MISS <- 0.12
-RD_SCALE_MISS <- c(NA, 0.082, 0.051, 0.179, 0.137, 0.075)
+RD_SCALE_MISS <- c(NA, 0.096, 0.057, 0.222, 0.161, 0.088)
 
 # The binary_corr_* sets' scale: RD_SCALE, except scenario 9. At rho = 0.5, E[g] in
 # scenario 9 (tanh(X4) * tanh(X5)) rises, bW falls, and under RD_SCALE the
@@ -165,8 +160,7 @@ DESC_10 <- c(
 )
 
 # the missing-data studies use the first six scenarios above: scenario k here
-# is scenario k of the main study. The missing grids run 1-5 (ci_example: the
-# four main scenarios, 1-4), not all six.
+# is scenario k of the main study. The missing grids run 1-5, not all six.
 # U_term carries the unobserved U's contribution under MNAR-tau (0 otherwise).
 TE_MISS <- c(
   "rep(bW, n)",
@@ -254,21 +248,15 @@ SCENARIO_SETS$binary <- transform(
 
 # The binary missing-data table: the binary table's scenarios 1-6, as scenario
 # k of continuous_missing is scenario k of continuous, with the same correlated
-# covariates, but with its own scale RD_SCALE_MISS (the same as RD_SCALE except
-# scenario 4 - see above). Under MNAR-tau the unobserved U enters the treatment
-# effect as bU * tanh(U), under MNAR-Y0 the control risk: bounded, so every
-# risk stays inside [RD_EPS, 1 - RD_EPS] (RD_SCALE_MISS allows for it - the
-# control risk is in [p0_lo - bU, p0_hi + bU], and the treated risk has the
-# same bound under either), and mean zero, so the truth given the observed
-# covariates - the U-free m0 + tau - is exactly the average over U, as it is
-# for continuous_missing's bU * U.
-# bU = BU_MISS = 0.12 with sU = 2: tanh(U) at sU = 2 is close to +-1, so U's
-# contribution has SD 0.095 and the amputation (which standardises U, so is
-# unmoved by sU) selects on it hard. Complete cases' ATE bias under MNAR-tau is
-# about -0.022, 19% of the RD; U is about 4% of Var(Y). The bounds cap it there
-# - a Bernoulli outcome's own variance dominates - so the binary mechanisms
-# stay much weaker than continuous_missing's (U 45% of Var(Y)); see
-# missing/miss_dgm_checks.R.
+# covariates, but with its own control-risk band [0.40, 0.60] and scale
+# RD_SCALE_MISS. Under MNAR-tau the unobserved U enters the treatment effect as
+# bU * tanh(U), under MNAR-Y0 the control risk. It is bounded, so every risk
+# stays inside [RD_EPS, 1 - RD_EPS] (RD_SCALE_MISS allows for it), and mean
+# zero, so the truth given the observed covariates, the U-free m0 + tau, is the
+# average over U.
+# bU = BU_MISS with sU = 2: tanh(U) is close to +-1, and the amputation
+# standardises U, so it selects on U hard. The bounds cap bU, so the binary
+# mechanisms stay weaker than continuous_missing's; see missing/miss_dgm_checks.R.
 SCENARIO_SETS$binary_missing <- transform(
   SCENARIO_SETS$binary[1:6, ],
   description = DESC_MISS,
@@ -277,11 +265,14 @@ SCENARIO_SETS$binary_missing <- transform(
   b34 = -RD_SCALE_MISS * SCENARIO_SETS$continuous$b34[1:6],
   b45 = -RD_SCALE_MISS * SCENARIO_SETS$continuous$b45[1:6],
   rho = 0.5,
+  # control risk in [0.40, 0.60], b0 = 0 (E[m0] = 0.49): room for the HTE and U
+  # at every n
+  b0 = 0, p0_lo = 0.40, p0_hi = 0.60,
   bU = BU_MISS, sU = 2, u_expr = "bU * tanh(U)",
   te_expr = c(TE_RD[1], paste(TE_RD[2:6], "+ U_term"))
 )
 
-# CORRELATED SAMPLE-SIZE SETS (sample_size/): the continuous and binary
+# CORRELATED SETS (not used by the missing-data studies): the continuous and binary
 # tables' scenarios 1-10 on the copula, one set per rho in CORR_RHOS, named by
 # corr_set() - "continuous_corr_0.5", "binary_corr_0". Every coefficient is the
 # tables', binary scenario 9's scale aside, so only the covariates'
@@ -313,7 +304,7 @@ SCENARIO_SETS <- c(SCENARIO_SETS, unlist(lapply(CORR_RHOS, function(rho) {
   )
 }), recursive = FALSE))
 
-# BINARY SNR SET (sample_size/snr/): the
+# BINARY SNR SET (not used by the missing-data studies): the
 # binary_corr_0.5 table plus its own risk thresholds risk_lo / risk_hi. The
 # SNR check scales the effect modifiers by hte_mult (generate_scenario_data(),
 # get_oracle_info()), and past about x2.5 (x1.25 in scenario 4) the worst-case
@@ -399,7 +390,7 @@ check_mech <- function(mech) {
 }
 
 # ---- correlated covariates ----------------------------------------------------
-# Used by the missing-data sets and the correlated sample-size sets.
+# Used by the missing-data sets (and the `*_corr_*` sets, which no study runs).
 
 # the copula's latent columns, in draw order
 COPULA_VARS <- c("X1", "X2", "X3", "X4", "X5", "X01", "X02", "X03")
@@ -979,4 +970,28 @@ build_query_grid_truth <- function(scenario, set, bW, grid_df) {
   truth_at(params, bW, is_binary_set(set),
            X1 = grid_df$X1, X2 = grid_df$X2,
            X3 = grid_df$X3, X4 = grid_df$X4, X5 = grid_df$X5)
+}
+
+TEST_SEED <- 2026
+
+#' Fixed test sample for out-of-sample point metrics
+#'
+#' `n_test` fully observed units from the scenario's DGM, drawn without U so the
+#' truth is tau(x). The seed is fixed, so the covariates are the same in every
+#' run, method and mechanism; withr restores the caller's RNG state, so the
+#' run's own stream is untouched. bW is calibrated at `n`, the run's sample size.
+#'
+#' @param n the run's sample size (for bW)
+#' @param n_test number of test units
+#' @param covariate_names names(data)[-(1:2)] of the handled data. Columns the
+#'   handling adds (missing indicators) are set to 0, i.e. observed.
+#' @return list(Z = covariates in covariate_names order, truth = p0/p1/tau)
+build_test_sample <- function(scenario, set, n, n_test, covariate_names) {
+  g <- withr::with_seed(
+    TEST_SEED,
+    generate_scenario_data(scenario, n_test, set, calib_n = n),
+    .rng_kind = "Mersenne-Twister")
+  Z <- g$dataset[, setdiff(names(g$dataset), c("Y", "W")), drop = FALSE]
+  for (nm in setdiff(covariate_names, names(Z))) Z[[nm]] <- 0
+  list(Z = Z[, covariate_names, drop = FALSE], truth = g$truth)
 }

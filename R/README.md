@@ -10,11 +10,11 @@ study: the differences between them are arguments, not forks.
 | `utils.R` | `setup_rng_stream`, `collate_predictions`, `scatter_folds`, `trim_ps`, `timed` |
 | `dgm_scenarios.R` | scenario tables + `generate_scenario_data()`, `get_oracle_info()` |
 | `missingness.R` | `introduce_missingness`, `handle_missingness` (by-arm imputation via `impute_by_arm`), `generate_and_process_data`, `generate_reference_data`, `amputation_mask`, `u_term_by_completeness` |
-| `cate_models.R` | the DR-learner family, causal forest, `cate_methods()`, `combine_mi` |
+| `cate_models.R` | the DR-learner family, causal forest, `cate_methods()`, `combine_mi`, `pool_mi_results` |
 | `sl_library.R` | per-nuisance SuperLearner libraries (`sl_libraries()`), custom learner wrappers, `sl_fit_predict()`, `pretest_superlearner()` |
-| `bootstrap_ci.R` | `cf_oob_half_boot`, `rf_oob_half_boot`, `combine_mi_ci`, `find_optimal_sf` |
+| `bootstrap_ci.R` | `cf_oob_half_boot`, `rf_oob_half_boot`, `combine_mi_ci`, `find_optimal_sf`, `adaptive_sf_band` |
 | `metrics.R` | `cate_metrics`, `cate_metrics_split` (complete / incomplete units, missing-data studies), `interval_metrics`, `interval_metrics_split`, `compute_metrics` |
-| `pipeline.R` | `study_config`, `get_results`, `check_failed`, `grid_indices` |
+| `pipeline.R` | `study_config`, `missing_grid`, `get_results` (all runs, or one combination with `combo_idx`), `check_failed`, `grid_indices` |
 | `figures.R` | display labels, palette/theme, `summarise_metrics`, plot helpers |
 | `regression_check.R` | the old-vs-new equivalence harness |
 | `bin_verify_hte.R` | checks the binary risk-difference scenarios and re-derives `RD_SCALE`, `RD_SCALE_MISS`/`BU_MISS` and `RD_SCALE_CORR` (`Rscript R/bin_verify_hte.R`) |
@@ -25,8 +25,9 @@ study: the differences between them are arguments, not forks.
 | argument | what it changes | who uses it |
 |---|---|---|
 | `family` | SuperLearner outcome model: `binomial()` adds `method.NNloglik` | binary studies |
-| `ipw` | grf `sample.weights` / SuperLearner `obsWeights`. `NULL` is the unweighted path exactly | the missing-data IPW arm |
-| `ci` | `list(boot=, sf=, alpha=)` turns on the half-sample bootstrap | the CI studies |
+| `ipw` | grf `sample.weights` / SuperLearner `obsWeights`, bootstrap refits included. `NULL` is the unweighted path exactly | the missing-data IPW arm |
+| `ci` | `list(boot=, sf=, alpha=)` turns on the half-sample bootstrap | the missing-data studies, runs 1–100 |
+| `Z_query`, `Z_test` | covariate rows every arm also predicts at (`tau_grid`, `tau_test`); with `ci`, `Z_query` also gets a simultaneous band | the missing-data studies |
 | `models` | `NULL` runs every arm; a subset of `CATE_MODELS` runs only those (e.g. no oracle-type arms) | applied analyses |
 | `sl_plan` | a future plan (e.g. `tweak(multisession, workers = 5)`) set for the SuperLearner arm alone, then switched back: its learners are single-threaded and want more workers than the grf arms, whose memory is the limit. Results are unchanged (furrr's seeds do not depend on the worker count) | applied analyses |
 | `X_ps` | propensity-only covariates (e.g. calendar time under a drifting allocation): added to every *estimated* propensity model - `nuisance_rf`'s, the causal forest's (which then takes `nuisance_rf`'s `W.hat` instead of its own), the SuperLearner arm's - and to nothing else | applied analyses |
@@ -91,7 +92,12 @@ fails loudly.
 Both outcomes are one model, `E[Y | x, W] = m0(x) + W·τ(x)` (`control_mean()`
 gives `m0`). For a binary outcome `m0` is a logistic scaled into
 `[p0_lo, p0_hi]`, so the treatment effect adds on the risk-difference scale;
-`sample_size/ADEMP.md` has the design and why.
+`missing/ADEMP.md` has the design and why.
+
+`build_query_grid()` and `build_test_sample()` give the fixed points every model
+also predicts at (`Z_query`, `Z_test` in `cate_methods()`; returned as
+`tau_grid`, `tau_test`). The test sample's seed is fixed, so it is identical in
+every run.
 
 ## Verifying a change
 

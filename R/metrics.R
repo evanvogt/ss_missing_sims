@@ -189,8 +189,8 @@ hte_test_metrics <- function(model_res, sim_res = NULL, model = NULL) {
 CI_MODELS <- c("causal_forest", "dr_random_forest", "dr_oracle", "dr_semi_oracle")
 
 # T-learners derived at metrics time from a DR-learner's saved stage 1 - see
-# add_t_learners(). Only sample_size/{continuous,binary} ask for them; they
-# are kept out of CATE_MODELS, which the missing-data studies share.
+# add_t_learners(). Not used by the missing-data studies; kept out of
+# CATE_MODELS, which they share.
 T_LEARNER_MODELS <- c("t_random_forest", "t_superlearner")
 
 #' T-learner CATE, Y1.hat - Y0.hat, recovered from saved DR nuisances
@@ -252,10 +252,10 @@ interval_metrics <- function(lb, ub, true) {
 
 #' interval_metrics() on all units, the complete units and the incomplete ones
 #'
-#' missing/ci_example's counterpart to cate_metrics_split(): an interval for an
+#' The interval counterpart of cate_metrics_split(): an interval for an
 #' incomplete unit is aimed at tau at its unamputed covariates, which the data
 #' cannot pin down, so coverage is reported for the two groups separately
-#' (suffixes _cu, _iu). Its only arm, multiple_imputation, keeps every unit.
+#' (suffixes _cu, _iu). The _iu columns are empty for the row-dropping methods.
 #'
 #' @param lb,ub,true as interval_metrics(), one per analysed unit
 #' @param miss_mask,retained as cate_metrics_split()

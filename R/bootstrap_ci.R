@@ -1,8 +1,7 @@
 ##########
 # title: half-sample bootstrap confidence intervals for CATE estimates
 ##########
-# One copy of what was duplicated across sample_size/confidence_intervals/continuous/,
-# sample_size/confidence_intervals/binary/ and missing/ci_example/.
+# Shared by missing/continuous/ and missing/binary/.
 #
 # Method: draw B half-samples, refit the second stage on each,
 # and form the "half-sample root" tau_full - tau_half. The intervals are
@@ -128,9 +127,11 @@ oob_bands <- function(roots, kept, tau, alpha) {
 #'   predict(newdata=Z_query) call covers every draw), and a second
 #'   simultaneous_band() over grid points is returned as grid_lb/grid_ub/
 #'   grid_draws. NULL (default, for both) adds nothing.
+#' @param ipw optional length-n weights, as the full-sample fit used; NULL is
+#'   the unweighted fit
 rf_oob_half_boot <- function(X, Y, W, po, tau, CI_boot = 200, CI_sf = 0.5,
                              alpha = 0.05, fold_indices = NULL, fold_list = NULL,
-                             Z_query = NULL, tau_grid = NULL) {
+                             Z_query = NULL, tau_grid = NULL, ipw = NULL) {
 
   n_obs <- nrow(X)
   stopifnot(is.vector(po), length(po) == n_obs)
@@ -138,7 +139,8 @@ rf_oob_half_boot <- function(X, Y, W, po, tau, CI_boot = 200, CI_sf = 0.5,
 
   res <- future_map(seq_len(CI_boot), function(b) {
     keep <- oob_half_sample(n_obs)
-    half_rf <- regression_forest(X[keep, ], po[keep], sample.fraction = CI_sf)
+    half_rf <- regression_forest(X[keep, ], po[keep], sample.fraction = CI_sf,
+                                 sample.weights = ipw[keep])
     out <- list(root = tau - oob_half_predict(half_rf, X, keep), keep = keep)
     if (!is.null(Z_query)) {
       out$root_grid <- tau_grid - predict(half_rf, newdata = Z_query)$predictions
@@ -172,9 +174,10 @@ rf_oob_half_boot <- function(X, Y, W, po, tau, CI_boot = 200, CI_sf = 0.5,
 #' @param fold_indices,fold_list accepted and ignored, see rf_oob_half_boot
 #' @param Z_query,tau_grid optional covariate-grid points and the full-sample
 #'   causal forest's prediction there, see rf_oob_half_boot
+#' @param ipw optional length-n weights, see rf_oob_half_boot
 cf_oob_half_boot <- function(X, Y, W, nuisances, tau, CI_boot = 200, CI_sf = 0.5,
                              alpha = 0.05, fold_indices = NULL, fold_list = NULL,
-                             Z_query = NULL, tau_grid = NULL) {
+                             Z_query = NULL, tau_grid = NULL, ipw = NULL) {
 
   n_obs <- nrow(X)
   Y.hat <- nuisances$Y.hat.cf
@@ -185,7 +188,8 @@ cf_oob_half_boot <- function(X, Y, W, nuisances, tau, CI_boot = 200, CI_sf = 0.5
   res <- future_map(seq_len(CI_boot), function(b) {
     keep <- oob_half_sample(n_obs)
     half_cf <- causal_forest(X[keep, ], Y[keep], W[keep],
-                             Y.hat[keep], W.hat[keep], sample.fraction = CI_sf)
+                             Y.hat[keep], W.hat[keep], sample.fraction = CI_sf,
+                             sample.weights = ipw[keep])
     out <- list(root = tau - oob_half_predict(half_cf, X, keep), keep = keep)
     if (!is.null(Z_query)) {
       out$root_grid <- tau_grid - predict(half_cf, newdata = Z_query)$predictions
@@ -212,9 +216,8 @@ cf_oob_half_boot <- function(X, Y, W, nuisances, tau, CI_boot = 200, CI_sf = 0.5
 
 #' Combine half-sample bootstrap intervals over multiply-imputed datasets
 #'
-#' Used only by missing/ci_example, which is the study asking how to build a CATE
-#' interval when the data were multiply imputed. Three strategies are computed
-#' side by side so they can be compared:
+#' Used by the multiple_imputation rows of missing/. Three strategies are
+#' computed side by side so they can be compared:
 #'   *_pooled  empirical quantiles of the bootstrap replicates stacked across
 #'             imputations
 #'   *_mib     Rubin-style: within + between variance, critical value averaged
@@ -234,15 +237,22 @@ cf_oob_half_boot <- function(X, Y, W, nuisances, tau, CI_boot = 200, CI_sf = 0.5
 #' @param res_list one per-imputation result from cate_methods()
 #' @param model which model's estimates to pool
 #' @param alpha two-sided level
-combine_mi_ci <- function(res_list, model, alpha = 0.05) {
+#' @param grid FALSE pools the per-unit bands (tau, draws). TRUE pools the
+#'   query-grid bands (tau_grid, grid_draws) and returns only
+#'   grid_lb_<strategy> / grid_ub_<strategy>
+combine_mi_ci <- function(res_list, model, alpha = 0.05, grid = FALSE) {
   res <- list()
+  tau_f <- if (grid) "tau_grid" else "tau"
+  draws_f <- if (grid) "grid_draws" else "draws"
 
-  tau_mat <- do.call(cbind, lapply(res_list, function(x) x[[model]][["tau"]]))
+  tau_mat <- do.call(cbind, lapply(res_list, function(x) x[[model]][[tau_f]]))
   tau <- rowMeans(tau_mat)
-  res$tau <- tau
+  res[[tau_f]] <- tau
 
   # causal-forest variance estimates, where the model produced them
-  var_mat <- do.call(cbind, lapply(res_list, function(x) x[[model]][["variance"]]))
+  var_mat <- if (grid) NULL else {
+    do.call(cbind, lapply(res_list, function(x) x[[model]][["variance"]]))
+  }
   if (!is.null(var_mat)) {
     res$cf_variance <- rowMeans(var_mat) +
       (1 + 1 / length(res_list)) * apply(tau_mat, 1, var)
@@ -250,14 +260,14 @@ combine_mi_ci <- function(res_list, model, alpha = 0.05) {
 
   # --- pooled: stack the bootstrap estimates themselves and take quantiles
   tau_bs_mat <- do.call(cbind, lapply(res_list, function(x) {
-    x[[model]][["tau"]] - x[[model]][["draws"]]
+    x[[model]][[tau_f]] - x[[model]][[draws_f]]
   }))
   res$lb_pooled <- apply(tau_bs_mat, 1, quantile, probs = (alpha / 2))
   res$ub_pooled <- apply(tau_bs_mat, 1, quantile, probs = 1 - (alpha / 2))
 
   # --- mib: Rubin's rules on the bootstrap variances
   mi_b_list <- lapply(res_list, function(x) {
-    draws <- x[[model]][["draws"]]
+    draws <- x[[model]][[draws_f]]
     lambda_hat <- apply(draws, 1, var)
     draws_norm <- abs(draws) / sqrt(lambda_hat)
     col_max <- apply(draws_norm, 2, max)
@@ -277,19 +287,22 @@ combine_mi_ci <- function(res_list, model, alpha = 0.05) {
   res$ub_mib <- tau + margin
 
   # --- hybrid: one variance and one critical value from the stacked draws
-  draws_mat <- do.call(cbind, lapply(res_list, function(x) x[[model]][["draws"]]))
+  draws_mat <- do.call(cbind, lapply(res_list, function(x) x[[model]][[draws_f]]))
   lambda_hat <- apply(draws_mat, 1, var)
   draws_norm <- abs(draws_mat) / sqrt(lambda_hat)
   col_max <- apply(draws_norm, 2, max)
   S_star <- quantile(col_max, 1 - alpha)
 
   # Same margin as the other two strategies and simultaneous_band(); not
-  # sqrt(lambda_hat * S_star), which roots the critical value and halves the
-  # band (missing/ci_example/README.md).
+  # sqrt(lambda_hat * S_star), which roots the critical value and halves the band.
   margin <- sqrt(lambda_hat) * S_star
   res$lb_hybrid <- tau - margin
   res$ub_hybrid <- tau + margin
 
+  if (grid) {
+    res <- res[grepl("^(lb|ub)_", names(res))]
+    names(res) <- paste0("grid_", names(res))
+  }
   res
 }
 
@@ -359,4 +372,22 @@ find_optimal_sf <- function(X, Y, W, nuisances_rf, tau.hat,
   }
 
   list(optimal_sf = optimal_sf, coverage_curve = coverage_curve, n_sim = n_sim)
+}
+
+#' DR-RF half-sample band at a data-chosen sample.fraction
+#'
+#' find_optimal_sf() picks the sf whose band covers the plug-in truth `tau` at
+#' 1 - alpha; the band is then rebuilt on the data at that sf.
+#'
+#' @param nuisances_rf cate_methods()'s $nuisances_rf (only $po is used)
+#' @param tau,tau_grid the DR-RF fit's CATE at the sample and at Z_query
+#' @param Z_query optional query-grid covariates (matrix), with tau_grid
+#' @return rf_oob_half_boot()'s band, plus optimal_sf and coverage_curve
+adaptive_sf_band <- function(X, Y, W, nuisances_rf, tau, tau_grid = NULL,
+                             Z_query = NULL, alpha = 0.05, CI_boot = 200) {
+  cal <- find_optimal_sf(X, Y, W, nuisances_rf, tau, alpha = alpha)
+  band <- rf_oob_half_boot(X, Y, W, nuisances_rf$po, tau, CI_boot = CI_boot,
+                           CI_sf = cal$optimal_sf, alpha = alpha,
+                           Z_query = Z_query, tau_grid = tau_grid)
+  c(band, list(optimal_sf = cal$optimal_sf, coverage_curve = cal$coverage_curve))
 }

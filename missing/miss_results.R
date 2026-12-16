@@ -8,7 +8,7 @@
 # shows every metric <prefix>_miss_metrics.R computes. Figures go to
 # results/all_figures/, not results/thesis_figures/, so the two never
 # overwrite each other. For a binary outcome every effect is a risk difference
-# and the truth is on the probability scale (sample_size/ADEMP.md).
+# and the truth is on the probability scale (missing/ADEMP.md).
 #
 # Labels, palette, the mean +/- MCSE summary and the point-range panel all come
 # from R/figures.R. This script carries the paths, the per-run boxplot shape and
@@ -32,7 +32,9 @@ res_path <- file.path(dirname(path), "results", "missing", outcome)
 fig_path <- file.path(dirname(path), "results", "all_figures", "missing", outcome)
 dir.create(fig_path, recursive = TRUE, showWarnings = FALSE)
 
-metrics <- readRDS(file.path(res_path, paste0(P, "_miss_metrics.RDS")))
+# n = 500 only: the files also hold n = 100-1000, which no figure here shows
+metrics <- readRDS(file.path(res_path, paste0(P, "_miss_metrics.RDS"))) %>%
+  filter(n == 500)
 if (!"BLP_p_os" %in% names(metrics)) {
   stop(P, "_miss_metrics.RDS predates BLP_p_os - re-run ", P, "_miss_metrics.R first.")
 }
@@ -80,8 +82,8 @@ metrics_summary <- summarise_metrics(
 
 # helper: the per-run distribution behind each summary panel. distribution_plot()
 # in R/figures.R is hardwired to x = n / facet_wrap(~scenario), which is the
-# sample-size studies' shape - this study has n fixed and two extra factors, so
-# it needs its own. Faceting matches point_range_plot() so the boxplot and the
+# one-panel-per-scenario shape - this study has two extra factors (mechanism,
+# method), so it needs its own. Faceting matches point_range_plot() so the boxplot and the
 # summary panel stack cleanly. hline = NULL omits the reference line.
 miss_box_plot <- function(metrics, metric, y_lab, hline = 0,
                           facet_scales = "free") {
@@ -306,7 +308,7 @@ save_fig(paste0(P, "_miss_sign_acc_summary.png"), fig_path)
 
 # --- true CATE test evaluation -----------------------------------------
 # BLP and independence tests run on the true CATE and true nuisances instead
-# of an estimator's (see sample_size/ADEMP.md,
+# of an estimator's (see missing/ADEMP.md,
 # "Heterogeneity tests") - the ceiling each model's own BLP/indep_cate test is chasing.
 # No indep_po counterpart: dr_oracle's own indep_po already covers that. Bound
 # in as an extra "model" x-axis category only where it's plotted (the BLP/
@@ -321,6 +323,7 @@ save_fig(paste0(P, "_miss_sign_acc_summary.png"), fig_path)
 # whether a method's reshaping of X alone (CATE held fixed at the truth) helps
 # or hurts the independence test's power.
 true_cate_tests <- readRDS(file.path(res_path, paste0(P, "_miss_true_cate_tests.RDS"))) %>%
+  filter(n == 500) %>%
   apply_labels(MISS_SCENARIO_LABELS) %>%
   mutate(n = factor(n), prop = factor(prop)) %>%
   droplevels()
@@ -381,7 +384,7 @@ save_fig(paste0(P, "_miss_blp_summary.png"), fig_path)
 
 # --- BLP test p-values, one-sided with HC3 SEs ------------------------------
 # BLP_p_os: H1 beta.2 > 0 with heteroskedasticity-robust SEs, recomputed at
-# metrics time - see sample_size/ADEMP.md's "Heterogeneity tests"
+# metrics time - see missing/ADEMP.md's "Heterogeneity tests"
 BLP_os_plot <- miss_box_plot(bind_true_cate(metrics, true_cate_raw, "BLP_p_os"),
                              "BLP_p_os", "p-value", hline = 0.05, facet_scales = "free_x") +
   labs(title = "BLP test (one-sided, HC3)")

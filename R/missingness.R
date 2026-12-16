@@ -1,8 +1,8 @@
 ##########
 # title: shared missingness generation and handling
 ##########
-# Shared by missing/continuous/, missing/binary/ and missing/ci_example/; the
-# number of multiple imputations is an argument. The mechanisms are MISS_MECHS
+# Shared by missing/continuous/ and missing/binary/; the number of multiple
+# imputations is an argument. The mechanisms are MISS_MECHS
 # (R/dgm_scenarios.R); any other name is rejected.
 
 library(dplyr)

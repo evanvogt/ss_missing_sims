@@ -3,40 +3,41 @@
 What happens to CATE estimation when covariates are missing, and which handling
 method costs least?
 
-Three studies:
+Two studies with one design:
 
 | folder | question |
 |---|---|
-| `continuous/` | the main design — continuous outcome, 8 handling methods + a `complete_data` reference × 3 mechanisms (MAR, MNAR-Y0, MNAR-τ) |
+| `continuous/` | continuous outcome: 8 handling methods + a `complete_data` reference × 3 mechanisms (MAR, MNAR-Y0, MNAR-τ) |
 | `binary/` | the same design with a binary outcome, the treatment effect on the risk-difference scale |
-| `ci_example/` | how to build a *confidence interval* after multiple imputation |
 
-The full design — the correlated covariates, the mechanisms and their pairing,
-the amputation, each handling method, the split scoring on complete and
+The full design — n axis, correlated covariates, mechanisms and their pairing,
+the amputation, each handling method, test points, bootstrap bands and their MI
+pooling, the adaptive `sample.fraction`, the split scoring on complete and
 incomplete units, and the open decision on pooling the MI arm's HTE tests — is
 in [`ADEMP.md`](ADEMP.md). Each study folder's README covers its own run
 commands and files.
 
-Scenario `k` here is scenario `k` in `sample_size/`. Results saved before
-2026-09-26 use older scenario numbers; the map is in `docs/DEVLOG.md`.
+Results saved before 2026-09-26 use older scenario numbers; the map is in
+`docs/DEVLOG.md`.
 
 ## Running
 
-The continuous and binary grids are **12,600 jobs** each: rows 1–9,900 are
-scenarios 1, 3, 4, 5 (scenario 1 has no MNAR-τ, so 900 rows are dropped), and
-rows 9,901–12,600 are scenario 2, appended later as its own block so the
-earlier rows keep their meaning.
+Each grid is **191,500 jobs**: 500 runs per cell, with bootstrap bands, MI
+pooling and the adaptive `sample.fraction` on runs 1–100 only. The grid is split
+into 22 array jobs per outcome (`cts_miss_1.sh` … `cts_miss_22.sh`,
+`bin_miss_1.sh` … `bin_miss_22.sh`); each script's header gives its rows and
+`tests/run_tests.R` checks that the 22 cover the grid exactly once. Walltime and
+memory in the jobscripts are first guesses: run a few indices per block first
+and set them from the PBS logs.
 
 ```bash
-qsub missing/continuous/jobscripts/cts_miss_1.sh       # rows 1-9,900
-qsub missing/continuous/jobscripts/cts_miss_extra.sh   # rows 9,901-12,600, scenario 2
-qsub missing/binary/jobscripts/bin_miss_1.sh
-qsub missing/binary/jobscripts/bin_miss_extra.sh
+qsub missing/continuous/jobscripts/cts_miss_1.sh       # ... through cts_miss_22.sh
+qsub missing/binary/jobscripts/bin_miss_1.sh           # ... through bin_miss_22.sh
 ```
 
-Then check, collect and metrics as usual (see each study's README). Every
-model carries its HTE tests natively (`PROFILES$missing`), and the MI arm
-saves its per-imputation tests.
+Then check and metrics as usual (see each study's README). Every model carries
+its HTE tests natively (`PROFILES$missing`), and the MI arm saves its
+per-imputation tests.
 
 `Rscript missing/miss_dgm_checks.R` (from the repo root) checks the DGM's
 claims at n = 20,000 with no simulation output.

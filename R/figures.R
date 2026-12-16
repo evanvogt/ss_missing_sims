@@ -51,7 +51,7 @@ MECHANISM_LABELS <- c(
   `MNAR-tau` = "MNAR-τ"
 )
 
-# the four scenarios the sample-size chapters report, by their scenario index
+# scenario labels, by scenario index
 SS_SCENARIO_LABELS <- c(
   `1` = "S1: Null",
   `2` = "S2: Simple",
@@ -59,9 +59,9 @@ SS_SCENARIO_LABELS <- c(
   `4` = "S4: Non-linear"
 )
 
-# the remaining sample-size scenarios, reported in the supplementary tables
-# (names from sample_size/ADEMP.md). `$\times$` is LaTeX: these labels are only
-# used by the table scripts, which write with escape = FALSE.
+# the remaining scenarios, reported in the supplementary tables. `$\times$` is
+# LaTeX: these labels are only used by the table scripts, which write with
+# escape = FALSE.
 SS_SUPP_SCENARIO_LABELS <- c(
   `5` = "Simple (binary)",
   `6` = "Two variables",
@@ -75,15 +75,12 @@ SS_SUPP_SCENARIO_LABELS <- c(
 SS_SUPP_SCENARIO_PLOT_LABELS <- sub(" $\\times$ ", " × ", SS_SUPP_SCENARIO_LABELS,
                                     fixed = TRUE)
 
-# the sample-size chapter's HTE test significance level, shared by its figures
-# (thesis_figures/sample_size.R) and tables (thesis_tables/ss_test_tables.R)
+# the HTE tests' significance level, shared by the figures and tables
 HTE_ALPHA <- 0.05
 
-# the missing-data studies' six-scenario set, numbered as the main study's
-# scenarios 1-6. continuous/ and binary/ never run 6 (their grid is 1-5), so it
-# drops out of those by droplevels(); ci_example runs 1 and 3-6 and keeps it.
-# The order here is the facet order: the missing-data chapter reads Null,
-# Simple, Complex, Non-linear.
+# the missing-data studies' six-scenario set. The grids run 1-5, so scenario 6
+# drops out by droplevels(). The order here is the facet order: Null, Simple,
+# Complex, Non-linear.
 MISS_SCENARIO_LABELS <- c(
   `1` = "Null",
   `5` = "Simple",
@@ -94,8 +91,8 @@ MISS_SCENARIO_LABELS <- c(
 )
 
 # the three ways combine_mi_ci() (R/bootstrap_ci.R) pools per-imputation
-# bootstrap intervals. These are the values cts_miss_ci_metrics.R writes to the
-# `strategy` column.
+# bootstrap intervals. These are the values the `strategy` column of
+# *_miss_ci_metrics.RDS takes (alongside "single" and "adaptive_sf").
 STRATEGY_LABELS <- c(
   pooled = "Pooled",
   mib = "MIB",
@@ -117,9 +114,8 @@ label_factor <- function(x, labels) {
 
 #' Apply the standard label recoding to a metrics tibble
 #'
-#' Only touches the columns that are present, so it works for the sample-size
-#' studies (scenario, n, model), the missing-data ones (which add mechanism and
-#' method) and the MI confidence-interval one (which adds strategy).
+#' Only touches the columns that are present, so it works on (scenario, n, model)
+#' alone, with mechanism and method added, or with strategy added.
 apply_labels <- function(metrics, scenario_labels = NULL) {
   if ("model" %in% names(metrics)) {
     metrics$model <- label_factor(metrics$model, MODEL_LABELS)
@@ -230,9 +226,8 @@ summarise_metrics <- function(
 
 #' Per-run rho = 0.5 - rho = 0 differences of `stems`, one row per run pair
 #'
-#' For the correlated sample-size studies, where run r at rho = 0 and at
-#' rho = 0.5 shares its random draws (sample_size/ADEMP.md). The
-#' difference is taken per run, so summarise_metrics()'s general MCSE on the
+#' For runs paired across a factor (e.g. run r at rho = 0 and at rho = 0.5
+#' sharing its random draws). The difference is taken per run, so summarise_metrics()'s general MCSE on the
 #' result is sd(diff) / sqrt(pairs), the paired SE. Runs missing at either rho
 #' drop out of the pairs.
 #'
@@ -481,7 +476,7 @@ make_bm_plots <- function(summary, scen) {
 
 #' Boxplot of a per-run metric against sample size
 #'
-#' The shape both sample-size scripts use.
+#' One panel per scenario, n on the x axis.
 distribution_plot <- function(metrics, metric, y_lab, title = NULL) {
   ggplot(metrics, aes(x = n, y = .data[[metric]], colour = model)) +
     geom_hline(yintercept = 0, linetype = "dashed") +

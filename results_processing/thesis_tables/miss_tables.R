@@ -19,8 +19,7 @@
 # - No relative bias (it blows up where the true CATE is near 0) and no Pearson
 #   (the complete units' narrower CATE range lowers it even with no missingness).
 # - The truth is tau(X), under MNAR-tau too.
-# - Only the one-sided BLP and PO-independence tests are tabulated, as in the
-#   sample-size appendix.
+# - Only the one-sided BLP and PO-independence tests are tabulated.
 #
 # Writes to ../results/thesis_tables/, for prefix cts and bin:
 # <prefix>_miss_<model>.tex and <prefix>_miss_tests_<test>.tex. \input{} with
@@ -36,7 +35,7 @@ source(here("R", "tables.R"))
 ALPHA <- 0.05
 
 # the main scenarios: the main study's 1-4 (TE_MISS in R/dgm_scenarios.R), so
-# they take the sample-size chapter's labels, as the chapter's figures do
+# they take the labels in R/figures.R, as the figures do
 SCENARIOS <- 1:4
 REF_METHOD <- "complete_data"
 # what a run shares with its complete-data reference (ref_by in
@@ -127,8 +126,9 @@ test_caption_text <- function(o, test, runs, mcse) {
 
 for (o in outcomes) {
   res_path <- file.path(res_root, "missing", o$dir)
+  # n = 500 only: the files also hold n = 100-1000, which no table here shows
   metrics <- readRDS(file.path(res_path, paste0(o$prefix, "_miss_metrics.RDS"))) %>%
-    filter(scenario %in% SCENARIOS)
+    filter(scenario %in% SCENARIOS, n == 500)
   runs <- runs_per_cell(metrics, run_cols)
   run_counts <- count(metrics, across(all_of(run_cols)), name = "runs")$runs
 
@@ -210,7 +210,7 @@ for (o in outcomes) {
   true_cate_tests <- readRDS(
     file.path(res_path, paste0(o$prefix, "_miss_true_cate_tests.RDS"))
   ) %>%
-    filter(scenario %in% SCENARIOS) %>%
+    filter(scenario %in% SCENARIOS, n == 500) %>%
     add_rejections()
 
   rej_cols <- paste0("rej_", names(tests))

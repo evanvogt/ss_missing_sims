@@ -19,16 +19,14 @@ source(here("R", "utils.R"))
 args <- as.numeric(commandArgs(trailingOnly = T))
 i <- args[1]
 # workers/grf_threads default to 2/1 when not supplied, which is how a bare
-# `Rscript cts_miss_analysis.R 1` local smoke test runs, and how cts_miss_1.sh
-# currently calls it.
+# `Rscript cts_miss_analysis.R 1` local smoke test runs.
 workers <- if (length(args) >= 2 && !is.na(args[2])) args[2] else 2
 grf_threads <- if (length(args) >= 3 && !is.na(args[3])) args[3] else 1
 
 n_folds <- 10
 
 # The grid lives in cts_miss_config.R and is NEVER filtered here: filtering
-# renumbers the rows, so index i would mean different things here and in
-# cts_miss_check.R (bug D). To run one arm, submit selected indices:
+# renumbers the rows. To run a subset, select indices:
 #   idx <- grid_indices(study, method = "complete_data")
 param <- study$grid[i, ]
 print(param)
@@ -41,112 +39,105 @@ mechanism <- param$mechanism
 method <- param$method
 run <- param$run
 
+set <- "continuous_missing"
+
+# bootstrap bands on runs 1..CI_RUNS only
+ci <- if (run <= CI_RUNS) list(boot = CI_BOOT, sf = CI_SF, alpha = ALPHA)
+
 # per-nuisance SuperLearner libraries - see R/sl_library.R
 sl_lib <- sl_libraries(n)
 
 # set up simulation seed
 setup_rng_stream(run)
 
-if (method == "complete_data") {
-  # Reference run: complete data without any missingness, for relative
-  # efficiency benchmarking. It still carries the mask the other methods'
-  # amputation leaves, for the complete / incomplete-unit metrics.
-  gen <- generate_continuous_reference_data(scenario, n, type = type, prop = prop,
-                                            mech = mechanism)
-  data <- gen$dataset
-  fmla_info <- get_continuous_oracle_info(scenario, gen$bW)
+# data generation and missing data handling. complete_data is the reference arm:
+# no missingness, but it carries the mask the other methods' amputation leaves.
+gen <- if (method == "complete_data") {
+  generate_continuous_reference_data(scenario, n, type = type, prop = prop,
+                                     mech = mechanism)
+} else {
+  generate_and_process_continuous_data(
+    scenario = scenario, n = n, return_truth = TRUE, type = type, prop = prop,
+    mech = mechanism, method = method)
+}
+data <- gen$dataset
+fmla_info <- get_continuous_oracle_info(scenario, gen$bW)
 
-  # multisession workers are new R processes and inherit this, so setting it
-  # here does control their OpenMP thread pools even though this process's
-  # own libraries have already initialised - matches sample_size/binary/bin_corr_analysis.R
-  Sys.setenv(OMP_NUM_THREADS = grf_threads)
+# fixed points every model predicts at: the query grid (bootstrap bands) and a
+# test sample (point metrics), both fully observed. Neither takes RNG draws.
+covs <- names(if (is.data.frame(data)) data else data[[1]])[-c(1, 2)]
+test <- build_test_sample(scenario, set, n, N_TEST, covs)
+Z_query <- build_query_grid(scenario, set, covs)
+grid_truth <- build_query_grid_truth(scenario, set, gen$bW, Z_query)
 
-  metaplan <- plan(multisession, workers = workers)
-  on.exit(plan(metaplan), add = TRUE)
+# multisession workers are new R processes and inherit this, so setting it here
+# controls their OpenMP thread pools
+Sys.setenv(OMP_NUM_THREADS = grf_threads)
 
+metaplan <- plan(multisession, workers = workers)
+on.exit(plan(metaplan), add = TRUE)
+
+if (method == "multiple_imputation") {
+  result_list <- future_map(data, function(d) {
+    run_all_cate_methods(
+      data = d,
+      n_folds = n_folds,
+      ci = ci,
+      Z_query = Z_query,
+      Z_test = test$Z,
+      num.threads = grf_threads
+    )
+  }, .options = furrr_options(seed = TRUE))
+  warnings()
+
+  # the imputed datasets are not saved, only Y and W
+  results <- pool_mi_results(result_list, data,
+                             c("causal_forest", "dr_random_forest", "dr_semi_oracle"),
+                             ci)
+  results$yw <- data[[1]][, c("Y", "W")]
+} else {
   results <- run_all_cate_methods(
     data = data,
     n_folds = n_folds,
     sl_lib = sl_lib,
     fmla_info = fmla_info,
+    ipw = if (method == "IPW") gen$ipw else NULL,
+    ci = ci,
+    Z_query = Z_query,
+    Z_test = test$Z,
     num.threads = grf_threads
   )
   warnings()
-} else {
-  # data generation and missing data handling
-  gen <- generate_and_process_continuous_data(
-    scenario = scenario,
-    n = n,
-    return_truth = TRUE,
-    type = type,
-    prop = prop,
-    mech = mechanism,
-    method = method)
 
-  data <- gen$dataset
-
-  fmla_info <- get_continuous_oracle_info(scenario, gen$bW)
-
-  # set up parallelisation
-  # multisession workers are new R processes and inherit this, so setting it
-  # here does control their OpenMP thread pools even though this process's
-  # own libraries have already initialised - matches sample_size/binary/bin_corr_analysis.R
-  Sys.setenv(OMP_NUM_THREADS = grf_threads)
-
-  metaplan <- plan(multisession, workers = workers)
-  on.exit(plan(metaplan), add = TRUE)
-
-  # Run all the CATE models
-  if (method == "multiple_imputation") {
-    result_list <- future_map(data, function(data) {
-      run_all_cate_methods(
-        data = data,
-        n_folds = n_folds,
-        sl_lib = NULL,
-        fmla_info = NULL,
-        num.threads = grf_threads
-      )
-    }, .options = furrr_options(seed = TRUE))
-
-    warnings()
-    results <- list()
-    results$causal_forest <- combine_mi(result_list, "causal_forest")
-    results$dr_random_forest <- combine_mi(result_list, "dr_random_forest")
-    results$dr_semi_oracle <- combine_mi(result_list, "dr_semi_oracle")
-
-    # each imputation's HTE tests, unpooled - the pooling rule is decided later,
-    # at metrics time (mi_test_table() in R/cate_models.R). `data` is the list
-    # of imputed datasets, for the HC3 BLP each imputation needs its own
-    results$causal_forest$mi_tests <- mi_test_table(result_list, "causal_forest", data)
-    results$dr_random_forest$mi_tests <- mi_test_table(result_list, "dr_random_forest", data)
-    results$dr_semi_oracle$mi_tests <- mi_test_table(result_list, "dr_semi_oracle", data)
-  } else {
-    results <- run_all_cate_methods(
-      data = data,
-      n_folds = n_folds,
-      sl_lib = sl_lib,
-      fmla_info = fmla_info,
-      ipw = if (method == "IPW") gen$ipw else NULL,
-      num.threads = grf_threads
-    )
-    warnings()
+  # adaptive sample.fraction, on the plain complete-data DGM
+  if (!is.null(ci) && method == "complete_data" && mechanism == "MAR") {
+    results$dr_random_forest_sf <- adaptive_sf_band(
+      as.matrix(data[, -c(1, 2)]), data$Y, data$W, results$nuisances_rf,
+      results$dr_random_forest$tau, results$dr_random_forest$tau_grid,
+      as.matrix(Z_query), ALPHA, CI_BOOT)
   }
-  plan(metaplan)
+  results$data <- data
+}
+plan(metaplan)
+
+# the per-unit bootstrap draws (n x CI_BOOT each) are not kept; the grid draws are
+for (m in intersect(names(results), c(CATE_MODELS, "dr_random_forest_sf"))) {
+  results[[m]]$draws <- NULL
 }
 
-results$data <- data
 results$truth <- gen$truth
+results$grid_truth <- grid_truth
+results$test_truth <- test$truth
 # which covariates the amputation left missing (n x 5), and which of the n
 # units the analysed data keeps - for the complete / incomplete-unit metrics
 results$miss_mask <- gen$miss_mask
 results$retained_indices <- gen$retained_indices
 
-if (param$method == "IPW") {
+if (method == "IPW") {
   results$ipw <- gen$ipw
 }
 
-# Save results
-out_path <- file.path(dirname(here()),"results", "missing", "continuous", paste0("scenario_", scenario), n, type, prop, mechanism, method)
-save_run(results, out_path, run)
+# Save results, under the path check/collect expect (combo_dir())
+save_run(results, combo_dir(study, param), run)
 
 print("Simulation completed!")

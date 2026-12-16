@@ -131,8 +131,10 @@ models_figure <- function(summary, metric, y_lab, file, hline = 0) {
 #'
 #' @param o an element of `outcomes`
 outcome_figures <- function(o) {
+  # n = 500 only: the file also holds n = 100-1000, which no figure here shows
   metrics <- readRDS(file.path(res_root, o$dir,
-                               paste0(o$prefix, "_miss_metrics.RDS")))
+                               paste0(o$prefix, "_miss_metrics.RDS"))) %>%
+    filter(n == 500)
   metrics_summary <- summarise_units(metrics)
 
   # one figure per estimator and metric, named by the estimator's raw name

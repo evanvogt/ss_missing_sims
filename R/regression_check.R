@@ -43,71 +43,6 @@ BASELINE_DIR <- here(".regression_baseline")
 
 STUDIES <- list(
 
-  # continuous / binary / ci_continuous / ci_binary: the retired independent
-  # sample-size studies' DGMs (now called straight from R/dgm_scenarios.R) and
-  # the models wrappers the correlated studies inherited from them
-  # (sample_size/). Kept because those wrappers - the "base" and
-  # "ci" profiles on each outcome family - are what the correlated studies run.
-  continuous = list(
-    sources = c("R/utils.R", "R/dgm_scenarios.R",
-                "sample_size/continuous/cts_corr_models.R"),
-    run = function() {
-      setup_rng_stream(3)
-      gen <- generate_scenario_data(8, 120, set = "continuous")
-      fmla <- get_oracle_info(8, gen$bW, set = "continuous")
-      setup_rng_stream(3)
-      res <- run_all_cate_methods(gen$dataset, n_folds = 3,
-                                  sl_lib = SL_LIB, fmla_info = fmla)
-      c(list(dataset = gen$dataset, truth = gen$truth, bW = gen$bW),
-        tau_fields(res), nuisance_fields(res))
-    }
-  ),
-
-  binary = list(
-    sources = c("R/utils.R", "R/dgm_scenarios.R",
-                "sample_size/binary/bin_corr_models.R"),
-    run = function() {
-      setup_rng_stream(3)
-      gen <- generate_scenario_data(3, 120, set = "binary")
-      fmla <- get_oracle_info(3, gen$bW, set = "binary")
-      setup_rng_stream(3)
-      res <- run_all_cate_methods(gen$dataset, n_folds = 3,
-                                  sl_lib = SL_LIB, fmla_info = fmla)
-      c(list(dataset = gen$dataset, truth = gen$truth, bW = gen$bW),
-        tau_fields(res), nuisance_fields(res))
-    }
-  ),
-
-  ci_continuous = list(
-    sources = c("R/utils.R", "R/dgm_scenarios.R",
-                "sample_size/confidence_intervals/continuous/cts_corr_ci_models.R"),
-    run = function() {
-      setup_rng_stream(3)
-      gen <- generate_scenario_data(8, 120, set = "continuous")
-      fmla <- get_oracle_info(8, gen$bW, set = "continuous")
-      setup_rng_stream(3)
-      res <- run_all_cate_methods(gen$dataset, n_folds = 3, fmla_info = fmla,
-                                  CI_boot = 10, CI_sf = 0.5, alpha = 0.05)
-      c(list(dataset = gen$dataset, truth = gen$truth, bW = gen$bW),
-        tau_fields(res), ci_fields(res), nuisance_fields(res))
-    }
-  ),
-
-  ci_binary = list(
-    sources = c("R/utils.R", "R/dgm_scenarios.R",
-                "sample_size/confidence_intervals/binary/bin_corr_ci_models.R"),
-    run = function() {
-      setup_rng_stream(3)
-      gen <- generate_scenario_data(3, 120, set = "binary")
-      fmla <- get_oracle_info(3, gen$bW, set = "binary")
-      setup_rng_stream(3)
-      res <- run_all_cate_methods(gen$dataset, n_folds = 3, fmla_info = fmla,
-                                  CI_boot = 10, CI_sf = 0.5, alpha = 0.05)
-      c(list(dataset = gen$dataset, truth = gen$truth, bW = gen$bW),
-        tau_fields(res), ci_fields(res), nuisance_fields(res))
-    }
-  ),
-
   # two methods: mean_imputation gives complete data so every arm runs (including
   # the SuperLearner one where bug F lives), IPW exercises the sample.weights /
   # obsWeights threading that is the only difference from the base models file.
@@ -163,31 +98,49 @@ STUDIES <- list(
     }
   ),
 
-  # mi_boot fits every imputed dataset and Rubin-combines. n_imp = 3 rather than
-  # the study's 50: the point is to exercise mi_boot + combine_mi, and mice
+  # bootstrap bands, the query grid and a test sample, on one dataset (IPW, so
+  # the weighted bootstrap runs too), then pooled over two imputations
+  # (pool_mi_results). n_imp = 2: the point is to exercise the pooling, and mice
   # dominates the runtime.
-  ci_example = list(
+  missing_continuous_ci = list(
     sources = c("R/utils.R",
-                "missing/ci_example/cts_miss_ci_dgms.R",
-                "missing/ci_example/cts_miss_ci_models.R"),
+                "missing/continuous/cts_miss_dgms.R",
+                "missing/continuous/cts_miss_models.R"),
     run = function() {
+      set <- "continuous_missing"
+      ci <- list(boot = 5, sf = 0.5, alpha = 0.05)
+      out <- list()
+
+      setup_rng_stream(3)
+      gen <- suppressMessages(generate_and_process_continuous_data(
+        scenario = 3, n = 120, return_truth = TRUE,
+        type = "both", prop = 0.3, mech = "MAR", method = "IPW"))
+      covs <- names(gen$dataset)[-c(1, 2)]
+      Zq <- build_query_grid(3, set, covs)
+      Zt <- build_test_sample(3, set, 120, 30, covs)$Z
+      setup_rng_stream(3)
+      res <- run_all_cate_methods(gen$dataset, n_folds = 3, sl_lib = SL_LIB,
+                                  fmla_info = get_continuous_oracle_info(3, gen$bW),
+                                  ipw = gen$ipw, ci = ci, Z_query = Zq, Z_test = Zt)
+      flds <- c(tau_fields(res), ci_fields(res), grid_fields(res))
+      for (nm in names(flds)) out[[paste0("ipw.", nm)]] <- flds[[nm]]
+
       setup_rng_stream(3)
       gen <- suppressMessages(generate_and_process_data(
-        scenario = 3, n = 120, set = "continuous_missing", return_truth = TRUE,
-        type = "both", prop = 0.3, mech = "MAR",
-        method = "multiple_imputation", n_imp = 3))
-      fmla <- get_continuous_oracle_info(3, gen$bW)
-      # combine_mi() in this study reads `alpha` as a free variable - it is not
-      # one of its arguments - and works only because cts_miss_ci_analysis.R
-      # happens to define alpha at top level. Reproduce that here so the
-      # baseline captures the behaviour the study actually ran with.
-      assign("alpha", 0.05, envir = globalenv())
+        scenario = 3, n = 120, set = set, return_truth = TRUE, type = "both",
+        prop = 0.3, mech = "MAR", method = "multiple_imputation", n_imp = 2))
       setup_rng_stream(3)
-      res <- mi_boot(gen$dataset, n_folds = 3, fmla_info = fmla,
-                     CI_boot = 5, CI_sf = 0.5, alpha = 0.05)
-      c(list(truth = gen$truth, bW = gen$bW,
-             n_imp = length(gen$dataset)),
-        tau_fields(res), ci_fields(res))
+      res_list <- lapply(gen$dataset, function(d) {
+        run_all_cate_methods(d, n_folds = 3, ci = ci, Z_query = Zq, Z_test = Zt)
+      })
+      pooled <- pool_mi_results(res_list, gen$dataset,
+                                c("causal_forest", "dr_random_forest"), ci)
+      for (m in names(pooled)) {
+        for (f in c("tau", "tau_grid", "tau_test", grep("^(grid_)?(lb|ub)_", names(pooled[[m]]), value = TRUE))) {
+          out[[paste0("mi.", m, ".", f)]] <- pooled[[m]][[f]]
+        }
+      }
+      out
     }
   )
 )
@@ -236,6 +189,17 @@ flatten_numeric <- function(x, prefix = "") {
       out[[key]] <- v
     } else if (is.list(v)) {
       out <- c(out, flatten_numeric(v, key))
+    }
+  }
+  out
+}
+
+# predictions at the query grid and the test sample, and the grid bands
+grid_fields <- function(res) {
+  out <- list()
+  for (m in MODELS) {
+    for (f in c("tau_grid", "tau_test", "grid_lb", "grid_ub")) {
+      if (!is.null(res[[m]][[f]])) out[[paste0(f, ".", m)]] <- res[[m]][[f]]
     }
   }
   out

@@ -3,8 +3,7 @@
 ##########
 # Prints, for every scenario and n a study generates at, the calibrated bW, the
 # true ATE and its planned and realised power, for both outcome types, plus the
-# worst-case treated risks for binary. Design: sample_size/ADEMP.md,
-# "Treatment-effect calibration".
+# worst-case treated risks for binary. Design: missing/ADEMP.md.
 #
 #   Rscript R/calibration_report.R
 #
@@ -122,7 +121,7 @@ print(missing_table(resolve_set("binary_missing"), binary_row,
                     c("bW", "E[m0]", "true RD", "power", "MNAR floor", "MNAR ceiling"),
                     bW_digits = 3))
 
-# ---- sample_size/ ------------------------------------------------
+# ---- the correlated sets -----------------------------------------
 # scenarios 1-10 on the copula at each rho in CORR_RHOS; rho = 0 should repeat
 # the main tables' bW in every row. At rho = 0.5 binary scenario 3's and 8's
 # floors are 0.007 and 0.003, below RD_EPS - the documented exceptions - and

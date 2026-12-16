@@ -1,7 +1,9 @@
 #!/bin/bash
-#PBS -l walltime=00:30:00
-#PBS -l select=1:ncpus=1:ompthreads=1:mem=2gb
-#PBS -J 1-9900%190
+# Grid rows 1-2000: complete_data x MAR, runs 1-100, with intervals and the adaptive sample.fraction.
+# Resources are a first guess - set walltime/mem from the pilot.
+#PBS -l walltime=24:00:00
+#PBS -l select=1:ncpus=2:ompthreads=2:mem=8gb
+#PBS -J 1-2000%100
 #PBS -N bin_miss_1
 #PBS -o logs_1/
 #PBS -e logs_1/
@@ -16,5 +18,5 @@ conda activate sim-env
 # Navigate to script directory
 cd "${PBS_O_WORKDIR}/.."
 
-# Run R script with parameters
-Rscript bin_miss_analysis.R "$PBS_ARRAY_INDEX" 1 1
+# Run R script with parameters: array index, workers, grf threads
+Rscript bin_miss_analysis.R "${PBS_ARRAY_INDEX}" 2 2

@@ -1,6 +1,7 @@
 #!/bin/bash
-#PBS -l walltime=01:00:00  
-#PBS -l select=1:ncpus=2:ompthreads=2:mem=100gb
+# Reads and scores one parameter combination at a time. Resources are a first guess.
+#PBS -l walltime=48:00:00
+#PBS -l select=1:ncpus=1:ompthreads=1:mem=16gb
 #PBS -N cts_miss_metrics
 
 module purge

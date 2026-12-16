@@ -6,43 +6,19 @@
 library(here)
 source(here("R", "pipeline.R"))
 
-MISS_METHODS_STUDY <- c("complete_cases", "mean_imputation", "missforest",
-                        "regression", "missing_indicator", "IPW",
-                        "multiple_imputation", "none", "complete_data")
-
-grid <- expand.grid(
-  scenario  = c(1, 3, 4, 5),
-  n         = c(500),
-  type      = c("both"),
-  prop      = c(0.3),
-  mechanism = c("MAR", "MNAR-Y0", "MNAR-tau"),
-  method    = MISS_METHODS_STUDY,
-  run       = c(1:100),
-  stringsAsFactors = FALSE
-)
-
-grid <- grid[!(grid$scenario == 1 & grid$mechanism == "MNAR-tau"), ]
-
-# Scenario 2 appended as a second block, rows 9901-12600, for
-# jobscripts/bin_miss_extra.sh, as in missing/continuous/cts_miss_config.R.
-grid <- rbind(grid, expand.grid(
-  scenario  = 2,
-  n         = c(500),
-  type      = c("both"),
-  prop      = c(0.3),
-  mechanism = c("MAR", "MNAR-Y0", "MNAR-tau"),
-  method    = MISS_METHODS_STUDY,
-  run       = c(1:100),
-  stringsAsFactors = FALSE
-))
-rownames(grid) <- NULL
+# shared by the analysis and metrics scripts
+N_TEST  <- 1000   # fully observed test units per run
+CI_RUNS <- 100    # runs 1..CI_RUNS also get bootstrap intervals
+CI_BOOT <- 200    # half-sample bootstrap draws
+CI_SF   <- 0.5    # half-sample forests' sample.fraction
+ALPHA   <- 0.05
 
 study <- study_config(
   name     = "missing/binary",
   prefix   = "bin_miss",
   res_path = file.path(dirname(here()), "results", "missing", "binary"),
-  grid        = grid,
+  grid        = missing_grid(CI_RUNS),
   path_cols   = c("scenario", "n", "type", "prop", "mechanism", "method"),
-  n_sims      = 100,
+  n_sims      = 500,
   failed_file = here("missing", "binary", "jobscripts", "failed_ids.txt")
 )

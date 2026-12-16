@@ -13,9 +13,9 @@ library(tibble)
 #' Declare a study
 #'
 #' @param name human-readable id, used in messages
-#' @param prefix the file-name stem this study's scripts share - "bin_corr" for
-#'   bin_corr_config.R, bin_corr_analysis.R, jobscripts/bin_corr_1.sh,
-#'   jobscripts/bin_corr_rerun.sh. update_rerun_script() uses it to find the
+#' @param prefix the file-name stem this study's scripts share - "bin_miss" for
+#'   bin_miss_config.R, bin_miss_analysis.R, jobscripts/bin_miss_1.sh,
+#'   jobscripts/bin_miss_rerun.sh. update_rerun_script() uses it to find the
 #'   last two.
 #' @param res_path directory holding this study's results
 #' @param grid the parameter grid. One row per array job, in array-index order,
@@ -57,6 +57,56 @@ load_study <- function(config_path, config_var = "study") {
     stop("'", config_var, "' not found after sourcing ", config_path)
   }
   get(config_var, envir = env)
+}
+
+#' The missing-data studies' parameter grid (missing/{continuous,binary})
+#'
+#' Scenarios 1-5, three mechanisms (scenario 1 has no MNAR-tau). n is 250, 500
+#' and 1000 for every method, plus 100 for `complete_data` under MAR only.
+#' Bootstrap intervals are fitted on runs 1-100 and point estimates alone on
+#' runs 101-500, so the rows are blocks, each one resource class. Within a block
+#' `run` varies fastest, then n, scenario, mechanism, method.
+#'
+#'   1. complete_data x MAR, runs 1-100 (all four n; adaptive sample.fraction)
+#'   2. complete_data x MNAR + the other single-dataset methods, runs 1-100
+#'   3. multiple_imputation, runs 1-100
+#'   4. blocks 1-2's cells, runs 101-500
+#'   5. multiple_imputation, runs 101-500
+#'
+#' @param ci_runs last run that gets intervals
+#' @param runs total runs per cell
+missing_grid <- function(ci_runs = 100, runs = 500) {
+  single <- c("complete_cases", "mean_imputation", "missforest", "regression",
+              "missing_indicator", "IPW", "none")
+  block <- function(method, n, mechanism, run) {
+    g <- expand.grid(run = run, n = n, scenario = 1:5, mechanism = mechanism,
+                     method = method, type = "both", prop = 0.3,
+                     stringsAsFactors = FALSE)
+    # scenario 1 has no HTE for U to act on
+    g <- g[!(g$scenario == 1 & g$mechanism == "MNAR-tau"), ]
+    g[, c("scenario", "n", "type", "prop", "mechanism", "method", "run")]
+  }
+  ns <- c(250, 500, 1000)
+  mnar <- c("MNAR-Y0", "MNAR-tau")
+  mechs <- c("MAR", mnar)
+  cd_cells <- function(run) {
+    rbind(block("complete_data", c(100, ns), "MAR", run),
+          block("complete_data", ns, mnar, run))
+  }
+  ci <- seq_len(ci_runs)
+  rest <- seq(ci_runs + 1, runs)
+
+  grid <- rbind(
+    block("complete_data", c(100, ns), "MAR", ci),
+    block("complete_data", ns, mnar, ci),
+    block(single, ns, mechs, ci),
+    block("multiple_imputation", ns, mechs, ci),
+    cd_cells(rest),
+    block(single, ns, mechs, rest),
+    block("multiple_imputation", ns, mechs, rest)
+  )
+  rownames(grid) <- NULL
+  grid
 }
 
 #' Array indices of the grid rows matching a set of column values
@@ -395,10 +445,11 @@ update_rerun_script <- function(study, n_failed, cpu_add = 1, mem_factor = 1.2,
 #' can only be left over from an older grid, DGM or scenario numbering - e.g.
 #' runs 101-500 of a scenario that now runs to 100 - and would otherwise be
 #' collected with the current runs, with nothing to tell them apart.
-get_results <- function(study, workers = 2) {
+get_results <- function(study, workers = 2, combo_idx = NULL) {
 
   cmb <- combos(study)
   expected <- expected_runs(study)
+  if (is.null(combo_idx)) combo_idx <- seq_len(nrow(cmb))
 
   read_combo <- function(i) {
     combo <- cmb[i, , drop = FALSE]
@@ -425,9 +476,9 @@ get_results <- function(study, workers = 2) {
     library(future); library(furrr)
     future::plan(future::multisession, workers = workers)
     on.exit(future::plan(future::sequential), add = TRUE)
-    all_results <- furrr::future_map(seq_len(nrow(cmb)), read_combo)
+    all_results <- furrr::future_map(combo_idx, read_combo)
   } else {
-    all_results <- lapply(seq_len(nrow(cmb)), read_combo)
+    all_results <- lapply(combo_idx, read_combo)
   }
 
   bind_rows(all_results[!vapply(all_results, is.null, logical(1))])

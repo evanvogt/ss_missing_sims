@@ -8,25 +8,11 @@
 study_registry <- data.frame(
   study_name  = c(
     "missing/continuous",
-    "missing/binary",
-    "missing/ci_example",
-    "correlated/continuous",
-    "correlated/binary",
-    "correlated/confidence_intervals/continuous",
-    "correlated/confidence_intervals/binary",
-    "correlated/confidence_intervals/optimal_sf (cts)",
-    "correlated/binary/snr"
+    "missing/binary"
   ),
   config_path = c(
     "missing/continuous/cts_miss_config.R",
-    "missing/binary/bin_miss_config.R",
-    "missing/ci_example/cts_miss_ci_config.R",
-    "sample_size/continuous/cts_corr_config.R",
-    "sample_size/binary/bin_corr_config.R",
-    "sample_size/confidence_intervals/continuous/cts_corr_ci_config.R",
-    "sample_size/confidence_intervals/binary/bin_corr_ci_config.R",
-    "sample_size/confidence_intervals/optimal_sf/cts_corr_ci_sf_config.R",
-    "sample_size/snr/bin_snr_config.R"
+    "missing/binary/bin_miss_config.R"
   ),
   stringsAsFactors = FALSE
 )

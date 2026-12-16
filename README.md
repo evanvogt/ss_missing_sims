@@ -1,17 +1,16 @@
 # ss_missing_sims
 
 Simulation studies evaluating CATE (Conditional Average Treatment Effect)
-estimation for continuous and binary outcomes as sample size shrinks and as
-covariates go missing. Split from
-[drf_sims](https://github.com/evanvogt/drf_sims) at commit `62b8688`, keeping
-only the sample-size and missing-data studies; the history before that commit
-is shared with it.
+estimation for continuous and binary outcomes when covariates go missing. Split
+from [drf_sims](https://github.com/evanvogt/drf_sims) at commit `62b8688`,
+keeping only the missing-data studies; the history before that commit is shared
+with it. The sample-size studies were folded in: `complete_data` runs at
+n = 100–1000 inside `missing/`.
 
 The question throughout: **when the treatment effect varies between people, which
 estimators recover that variation, and under what conditions do they stop
-working?** Each folder answers one version of it — as sample size shrinks, as
-covariates go missing, and when an interval rather than a point estimate is
-needed.
+working?** Here: as covariates go missing, with point estimates and intervals,
+scored on the fitted units and at fixed test points.
 
 ## Where each result comes from
 
@@ -21,10 +20,7 @@ performance measures), and a README for running it.
 
 | question | study (code) | what it produces |
 |---|---|---|
-| How do bias, accuracy and HTE tests behave as sample size shrinks, for continuous and binary outcomes with correlated covariates? | `sample_size/{continuous,binary}/` | figures `results_processing/thesis_figures/sample_size.R`; tables `thesis_tables/ss_tables.R`, `ss_test_tables.R` |
-| Do CATE intervals reach their nominal coverage? | `sample_size/confidence_intervals/{continuous,binary}/`, with `optimal_sf/` choosing the half-sample fraction | figures `thesis_figures/ss_ci.R`; tables `thesis_tables/ss_ci_tables.R` |
-| What do missing covariates do, and which handling method is best? | `missing/{continuous,binary}/` | figures `thesis_figures/missing.R`; tables `thesis_tables/miss_tables.R` |
-| How should an interval be built after multiple imputation? | `missing/ci_example/` | figures `thesis_figures/miss_cts_ci.R` |
+| What do missing covariates do, and which handling method is best? Do CATE intervals reach nominal coverage, with and without missing data? | `missing/{continuous,binary}/` | figures `results_processing/thesis_figures/{miss_cts,miss_bin,missing}.R`; tables `thesis_tables/miss_tables.R` |
 
 The shared code is in `R/`; the layout section below says what is where.
 
@@ -46,29 +42,30 @@ conventions the text states. It needs no results.
 **2. Rebuild the figures and tables from the metrics files (a laptop).** Each
 study's metrics step writes a small `*_metrics.RDS` into its results folder,
 and the scripts in `results_processing/` read only those, for example
-`../results/correlated/continuous/cts_corr_metrics.RDS`. With those in place:
+`../results/missing/continuous/cts_miss_metrics.RDS`. With those in place:
 
 ```bash
-cd results_processing/thesis_figures && Rscript sample_size.R
-cd ../thesis_tables && Rscript ss_tables.R
+cd results_processing/thesis_figures && Rscript missing.R
+cd ../thesis_tables && Rscript miss_tables.R
 ```
 
 `results_processing/README.md` lists which script reads which study. The
 metrics files are not in this repository (see "Where the results live").
 
-**3. Re-run a study (the HPC cluster).** The simulations are about 128,000
-independent array jobs in total, each a few minutes to a few hours. They were
+**3. Re-run a study (the HPC cluster).** The simulations are about 383,000
+independent array jobs in total (191,500 per outcome), each a few minutes to a
+few hours. They were
 run on Imperial's PBS cluster and are not meant to be re-run on a laptop. One
 run of any study can be tried locally, as a smoke test, by giving the analysis
 script a row number of the study's grid:
 
 ```bash
-cd sample_size/continuous
-Rscript cts_corr_analysis.R 1        # row 1 of the grid; writes to ../results, beside the repository
+cd missing/continuous
+Rscript cts_miss_analysis.R 1        # row 1 of the grid; writes to ../results, beside the repository
 ```
 
 See "Running a study" below for the full cluster sequence (submit, check,
-collect, metrics).
+metrics).
 
 ### Where the results live
 
@@ -77,7 +74,7 @@ Results are large, so they are written **outside the repository**, next to it:
 ```
 <parent>/ss_missing_sims/  this repository
 <parent>/results/        per-run files, <study>/<parameters>/res_sim_<run>.RDS
-                         and each study's collected *_all.RDS and *_metrics.RDS
+                         and each study's *_metrics.RDS files
 ```
 
 Every path comes from the study's `<prefix>_config.R` (`res_path`), built from
@@ -106,10 +103,7 @@ R/                    shared library - every study sources from here
 ├── bin_verify_hte.R  checks the binary risk-difference scenarios, re-derives RD_SCALE
 └── regression_check.R  old-vs-new equivalence harness
 
-sample_size/          continuous and binary outcomes, sample size sweep,
-                      correlated covariates at rho 0 / 0.5
-                      (continuous, binary, confidence_intervals/, snr/)
-missing/              missing covariates (continuous, binary, CI example)
+missing/              missing covariates (continuous, binary)
 results_processing/   thesis figures and tables
 tests/                quick invariant checks (Rscript tests/run_tests.R)
 docs/                 DEVLOG.md - bug ledger and re-run history
@@ -132,8 +126,8 @@ and the grid contract.
 
 ## Scenarios
 
-The binary and continuous studies share one set of ten treatment-effect
-scenarios (`R/dgm_scenarios.R`). The four the chapters report come first:
+The binary and continuous studies share one set of treatment-effect scenarios
+(`R/dgm_scenarios.R`); the missing-data studies use scenarios 1–5:
 
 | scenario | treatment effect |
 |---|---|
@@ -149,14 +143,14 @@ scenarios (`R/dgm_scenarios.R`). The four the chapters report come first:
 | 10 | exponential in X4 |
 
 Results saved before 2026-09-26 use older scenario numbers; the map is in
-`docs/DEVLOG.md`. The missing-data studies use scenarios 1–6.
+`docs/DEVLOG.md`.
 
 Both outcomes are one model, `E[Y | x, W] = m0(x) + W·τ(x)`. For a binary
-outcome the treatment effect is on the **risk-difference** scale, the scale of
-the estimand, with the control risk bounded in [0.34, 0.70] (a 40% event rate).
-The binary modifiers are the continuous ones with X4 and X5 through `tanh`,
-signs reversed, and scaled per scenario to the largest effect the risk bounds
-allow. See `sample_size/ADEMP.md`.
+outcome the treatment effect is on the **risk-difference** scale, with the
+control risk bounded in [0.40, 0.60] (a 49% event rate). The binary modifiers
+are the continuous ones with X4 and X5 through `tanh`, signs reversed, and
+scaled per scenario to the largest effect the risk bounds allow. See
+`missing/ADEMP.md`.
 
 ## Methods
 
@@ -197,11 +191,10 @@ correlation, sign accuracy. `bias` is `estimate - truth` throughout.
 there. `Rscript` lines run anywhere, including as a local smoke test.
 
 ```bash
-cd sample_size/continuous/jobscripts   # jobscripts cd to ${PBS_O_WORKDIR}/..
-qsub cts_corr_1.sh            # the array job — cluster only
-Rscript ../../../study.R check sample_size/continuous/cts_corr_config.R   # any missing runs? — runs locally too
-qsub cts_corr_collect.sh      # cluster only
-qsub cts_corr_metrics.sh      # cluster only
+cd missing/continuous/jobscripts   # jobscripts cd to ${PBS_O_WORKDIR}/..
+qsub cts_miss_1.sh            # one array job per grid block, _1 ... _22 — cluster only
+Rscript ../../../study.R check missing/continuous/cts_miss_config.R   # any missing runs? — runs locally too
+qsub cts_miss_metrics.sh      # cluster only; reads one parameter combination at a time
 ```
 
 The array index is a **row number** of `study$grid`. Never filter or reorder the
@@ -217,8 +210,8 @@ Every jobscript writes its PBS output to a `jobscripts/logs*/` folder, which is
 not in git, so create them once on the cluster before the first submit
 (`Rscript make_log_dirs.R`). `Rscript check_all.R` on the login node counts
 expected, found and missing runs for every study in `R/study_registry.R`.
-`Rscript study.R collect <config_path>` gathers a study's per-run files into
-`<prefix>_all.RDS`; the `*_collect.sh` jobscripts call it.
+`Rscript study.R collect` is not used for these studies: the metrics scripts
+read one combination at a time rather than loading all 191,500 runs.
 
 `docs/DEVLOG.md` holds the history: the bug ledger (A–S), the re-run campaign,
 the scenario renumbering and each study's past status notes. Nothing there is

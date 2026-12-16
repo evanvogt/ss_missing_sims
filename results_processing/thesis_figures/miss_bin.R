@@ -14,7 +14,9 @@ res_path <- file.path(dirname(path), "results", "missing", "binary")
 fig_path <- file.path(dirname(path), "results", "thesis_figures", "miss_bin")
 dir.create(fig_path, showWarnings = FALSE, recursive = TRUE)
 
-metrics <- readRDS(file.path(res_path, "bin_miss_metrics.RDS"))
+# n = 500 only: the file also holds n = 100-1000, which no figure here shows
+metrics <- readRDS(file.path(res_path, "bin_miss_metrics.RDS")) %>%
+  filter(n == 500)
 
 # the reduced scenario set, renamed for the chapter
 MISS_SCENARIO_LABELS <- c(`1` = "Null", `5` = "Simple", `3` = "Complex",

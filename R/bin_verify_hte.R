@@ -2,7 +2,7 @@
 # title: binary DGMs - check the risk-difference scenarios are what they claim
 ##########
 # Checks the binary risk-difference DGMs, P(Y = 1 | x, W) = m0(x) + W tau(x)
-# (sample_size/ADEMP.md), and re-derives RD_SCALE. Stops at the first failure;
+# (missing/ADEMP.md), and re-derives RD_SCALE. Stops at the first failure;
 # writes nothing.
 #   1. oracle formula and generator truth agree
 #   2. tau depends on the described modifiers only (scenario 1 is an exact null)
@@ -10,7 +10,7 @@
 #   4. every treated risk is inside [RD_EPS, 1 - RD_EPS], also under MNAR
 #   5. RD_SCALE[k] is the largest scale check 4 allows, floored to 3 dp (bar the
 #      frozen scenario 4)
-#   6. missing/binary's RD_SCALE_MISS and BU_MISS
+#   6. missing/binary's RD_SCALE_MISS
 #   7. the binary_corr_<rho> sets: RD_SCALE_CORR (scenario 9), checks 1-4, rho = 0
 #      reproduces binary's bW; at rho = 0.5 scenarios 3 and 8 may dip below
 #      RD_EPS but stay above 0
@@ -26,7 +26,10 @@ source(here::here("R", "dgm_scenarios.R"))
 tbl <- resolve_set("binary")
 miss <- resolve_set("binary_missing")
 ns <- c(100, 250, 500, 1000)   # binary/; the CI studies run 500 and 1000
-MISSING_N <- 500               # the only n in missing/binary/bin_miss_config.R
+# missing/binary/bin_miss_config.R: MAR rows (bU = 0) run at every n, MNAR rows
+# (with U) from n = 250
+MISS_N_MAR <- c(100, 250, 500, 1000)
+MISS_N_MNAR <- c(250, 500, 1000)
 ROUNDING <- 5e-4               # bW is rounded to 3 dp
 
 check <- function(ok, what) {
@@ -56,9 +59,9 @@ check(gap < 1e-12,
 
 # the missing set's own table, under a mechanism that uses no U in the outcome
 gap <- 0
-for (s in miss$scenario) {
-  d <- generate_scenario_data(s, MISSING_N, set = "binary_missing", mech = "MAR",
-                              seed = s * 1000)
+for (s in miss$scenario) for (n in MISS_N_MAR) {
+  d <- generate_scenario_data(s, n, set = "binary_missing", mech = "MAR",
+                              seed = s * 1000 + n)
   oi <- get_oracle_info(s, d$bW, "binary_missing")
   risk <- function(w) {
     eval(parse(text = oi$fmla), envir = c(oi$params, list(X = d$dataset, W = w)))
@@ -117,13 +120,22 @@ check(res$floor >= RD_EPS - ROUNDING & res$ceiling <= 1 - RD_EPS + ROUNDING,
       sprintf("every treated risk is inside [%.2f, %.2f] at n = %s",
               RD_EPS, 1 - RD_EPS, paste(ns, collapse = ", ")))
 
-mb <- t(vapply(miss$scenario[-1], function(s) {
+# missing/binary: per scenario, the worst bounds over MAR (bU = 0) at MISS_N_MAR
+# and MNAR (bU) at MISS_N_MNAR
+miss_bounds <- function(s) {
   p <- miss[miss$scenario == s, ]
-  treated_risk_bounds(p, calibrate_bW(p, MISSING_N, "prop"), p$bU)
-}, numeric(2)))
+  b <- rbind(
+    t(vapply(MISS_N_MAR, function(n) treated_risk_bounds(p, calibrate_bW(p, n, "prop")),
+             numeric(2))),
+    t(vapply(MISS_N_MNAR, function(n) treated_risk_bounds(p, calibrate_bW(p, n, "prop"), p$bU),
+             numeric(2))))
+  c(floor = min(b[, 1]), ceiling = max(b[, 2]))
+}
+mb <- t(vapply(miss$scenario, miss_bounds, numeric(2)))
 check(mb[, 1] >= RD_EPS - ROUNDING & mb[, 2] <= 1 - RD_EPS + ROUNDING,
-      sprintf("... and under missing/binary's MNAR-Y0 / MNAR-tau at n = %d (bU = %.2f)",
-              MISSING_N, miss$bU[1]))
+      sprintf("... and in missing/binary: MAR at n = %s, MNAR (bU = %.2f) at n = %s",
+              paste(MISS_N_MAR, collapse = ", "), miss$bU[1],
+              paste(MISS_N_MNAR, collapse = ", ")))
 
 # ---- 5. RD_SCALE is the largest feasible scale --------------------------------
 # With a unit scale (the continuous coefficients, sign-reversed), g's
@@ -134,8 +146,8 @@ check(mb[, 1] >= RD_EPS - ROUNDING & mb[, 2] <= 1 - RD_EPS + ROUNDING,
 #
 # RD_SCALE[4] = 0.204 was the cap under missing/binary's MNAR mechanisms when
 # that bound applied to RD_SCALE; it now belongs to RD_SCALE_MISS (check 6).
-# Scenario 4 could rise to 0.209, but the binary sample_size studies ran on
-# 0.204, so it stays there - it must be feasible, not the largest.
+# Scenario 4 could rise to 0.209, but earlier runs used 0.204, so it stays
+# there - it must be feasible, not the largest.
 
 cts <- resolve_set("continuous")
 FROZEN <- 4   # scenarios held below their feasible k_max (RD_SCALE in R/dgm_scenarios.R)
@@ -167,45 +179,37 @@ check(RD_SCALE[-1] <= k_max + 1e-9 &
       sprintf("RD_SCALE is the largest feasible scale, floored to 3 dp (scenario %s: feasible, frozen)",
               paste(FROZEN, collapse = ", ")))
 
-# ---- 6. missing/binary's RD_SCALE_MISS and BU_MISS ----------------------------
-# At n = 500 only, correlated covariates, bU * tanh(U) added under either MNAR
-# mechanism. Scenario 1 has no HTE but still needs its risks inside the bounds
-# under MNAR-Y0.
+# ---- 6. missing/binary's RD_SCALE_MISS ----------------------------------------
+# The largest scale, floored to 3 dp, keeping every treated risk inside
+# [RD_EPS, 1 - RD_EPS]: MAR (bU = 0) at MISS_N_MAR, MNAR (+- BU_MISS) at
+# MISS_N_MNAR. Uses missing/binary's own control-risk band and copula.
 
-miss_caps <- function(s, bU) {
-  unit <- unit_scale(s, miss$rho[1])
+miss_unit <- function(s) {
+  unit <- miss[miss$scenario == s, ]
+  for (nm in c("b3", "b4", "b34", "b45")) unit[[nm]] <- -cts[[nm]][s]
+  unit
+}
+miss_cap <- function(unit, n, bU) {
   dev <- te_range(unit) - te_moments(unit)$mean
-  d <- planned_rd(unit, MISSING_N)
-  c(floor = (unit$p0_lo + d - bU - RD_EPS) / -dev[1],
-    ceiling = (1 - RD_EPS - unit$p0_hi - d - bU) / dev[2])
+  d <- planned_rd(unit, n)
+  min((unit$p0_lo + d - bU - RD_EPS) / -dev[1], (1 - RD_EPS - unit$p0_hi - d - bU) / dev[2])
 }
-k_max_miss <- function(bU) {
-  vapply(miss$scenario[-1], function(s) floor(min(miss_caps(s, bU)) * 1000) / 1000,
-         numeric(1))
-}
-floor_bound <- vapply(miss$scenario[-1], function(s) {
-  caps <- miss_caps(s, BU_MISS)
-  caps[["floor"]] < caps[["ceiling"]]
-}, logical(1))
-keeps_rd_scale <- function(bU) {
-  all(k_max_miss(bU)[floor_bound] >= RD_SCALE[miss$scenario[-1]][floor_bound])
-}
+k_max_miss <- vapply(miss$scenario[-1], function(s) {
+  unit <- miss_unit(s)
+  caps <- c(vapply(MISS_N_MAR, function(n) miss_cap(unit, n, 0), numeric(1)),
+            vapply(MISS_N_MNAR, function(n) miss_cap(unit, n, BU_MISS), numeric(1)))
+  floor(min(caps) * 1000) / 1000
+}, numeric(1))
 
-u1 <- unit_scale(1, miss$rho[1])
-d1 <- planned_rd(u1, MISSING_N)
-check(BU_MISS <= u1$p0_lo + d1 - RD_EPS & BU_MISS <= 1 - RD_EPS - u1$p0_hi - d1,
-      sprintf("scenario 1's risks stay inside the bounds under MNAR-Y0 with bU = %.2f", BU_MISS))
-check(keeps_rd_scale(BU_MISS) && !keeps_rd_scale(BU_MISS + 0.01),
-      sprintf("BU_MISS = %.2f is the largest bU (2 dp) leaving scenarios %s their RD_SCALE",
-              BU_MISS, paste(miss$scenario[-1][floor_bound], collapse = ", ")))
-check(abs(RD_SCALE_MISS[-1] - pmin(RD_SCALE[miss$scenario[-1]], k_max_miss(BU_MISS))) < 1e-9,
-      "RD_SCALE_MISS = min(RD_SCALE, the largest scale feasible at n = 500 with BU_MISS)")
+check(abs(RD_SCALE_MISS[-1] - k_max_miss) < 1e-9,
+      sprintf("RD_SCALE_MISS is the largest feasible scale, floored to 3 dp (%s)",
+              paste(k_max_miss, collapse = ", ")))
 check(isTRUE(all.equal(miss$bU, rep(BU_MISS, nrow(miss)))),
       "missing/binary's table uses BU_MISS")
 
-# ---- 7. sample_size/'s binary_corr_<rho> sets ----------------------
-# binary/'s scenarios 1-10 on the copula. RD_SCALE is kept so tau(x) matches
-# binary/, which at rho = 0.5 takes scenario 3's and 8's floors below RD_EPS:
+# ---- 7. the binary_corr_<rho> sets ----------------------------------
+# binary's scenarios 1-10 on the copula. RD_SCALE is kept so tau(x) matches
+# binary's, which at rho = 0.5 takes scenario 3's and 8's floors below RD_EPS:
 # those cells are held only to (0, RD_EPS). Scenario 9's floor went below 0, so
 # it has its own scale, RD_SCALE_CORR: the largest feasible at rho = 0.5, as
 # check 5 derives RD_SCALE.
@@ -294,14 +298,14 @@ for (rho in CORR_RHOS) {
                 } else ""))
 }
 
-# ---- 8. sample_size/snr/'s binary_snr set ------------------
+# ---- 8. the binary_snr set ---------------------------------------
 # binary_corr_0.5 plus risk thresholds: the treated risk is clamped into
 # [RD_EPS, 1 - RD_EPS] once hte_mult pushes it out, and the truth is the
 # clamped risk difference. bW is calibrated at n = 500 in every cell. At
 # hte_mult = 1 it must be binary_corr_0.5 exactly; past it, the oracle formula
 # must still reproduce the generator, every risk must lie inside the
-# thresholds, and the clamp must stay a corner of the population (the share
-# clamped and the ATE drift that sample_size/snr/README.md reports).
+# thresholds, and the clamp must stay a corner of the population (a small
+# share clamped, little ATE drift).
 
 SNR_N <- 500
 SNR_MULTS <- c(1, 1.5, 2, 3)
@@ -373,18 +377,13 @@ smry[num] <- lapply(smry[num], round, 3)
 options(width = 200)
 print(smry, row.names = FALSE)
 
-cat(sprintf("\nmissing/binary at n = %d, bU = %.2f:\n", MISSING_N, BU_MISS))
-mb_all <- t(vapply(miss$scenario, function(s) {
-  p <- miss[miss$scenario == s, ]
-  treated_risk_bounds(p, calibrate_bW(p, MISSING_N, "prop"), p$bU)
-}, numeric(2)))
+cat(sprintf("\nmissing/binary, bU = %.2f (worst bounds over its n and mechanisms):\n", BU_MISS))
 smry_m <- data.frame(
   scenario = miss$scenario,
   RD_SCALE_MISS = RD_SCALE_MISS,
-  k_max = c(NA, k_max_miss(BU_MISS)),
-  binds = c(NA, ifelse(floor_bound, "MNAR floor", "MNAR ceiling")),
-  floor = mb_all[, 1],
-  ceiling = mb_all[, 2]
+  k_max = c(NA, k_max_miss),
+  floor = mb[, 1],
+  ceiling = mb[, 2]
 )
 num <- vapply(smry_m, is.double, logical(1))
 smry_m[num] <- lapply(smry_m[num], round, 3)

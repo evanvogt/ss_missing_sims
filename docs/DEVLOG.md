@@ -18,6 +18,38 @@ Other READMEs cite this file for "the bug ledger" and "Resource profiling
 (removed)". The ledger, Status and profiling sections are as moved out of the
 root README on 2026-10-11.
 
+## Redesign before the HPC re-run (2026-12-16)
+
+`planning.md`'s four changes, made in `missing/`:
+
+- **`sample_size/` and `missing/ci_example/` retired** (both removed in `6ad1b08`;
+  e.g. `git show 6ad1b08^:sample_size/ADEMP.md`). `complete_data` now runs at
+  n = 100 (MAR only), 250, 500, 1000; the handling methods at 250, 500, 1000.
+  `ci_example`'s MI + bootstrap pooling is in the main design.
+- **Intervals:** half-sample bootstrap bands (per unit and on a query grid) and
+  MI pooling (`pooled` / `mib` / `hybrid`) on runs 1–100. IPW weights now reach
+  the bootstrap refits (`ipw` in `cf_oob_half_boot` / `rf_oob_half_boot`).
+- **Test points:** every model also predicts at the query grid (`tau_grid`) and at a
+  fixed 1000-unit test sample (`tau_test`, `build_test_sample()`).
+- **Adaptive `sample.fraction`:** `adaptive_sf_band()` for DR-RF on
+  `complete_data` × MAR, runs 1–100, both outcomes.
+- **Grid:** 500 runs per cell, 191,500 rows per outcome in 5 blocks
+  (`missing_grid()`), 22 jobscripts per outcome. Scenario 2 is folded into
+  `scenario = 1:5`; `*_extra.sh` and `*_collect.sh` are gone.
+- **Metrics:** one parameter combination at a time (`get_results(combo_idx = )`), so the
+  study is never in memory; no `*_all.RDS`. New `*_miss_ci_metrics.RDS`; `_test`
+  columns in `*_miss_metrics.RDS`.
+- **MI results** no longer save the 50 imputed datasets (only Y and W); per-unit
+  bootstrap draws are not saved.
+- **Binary DGM changed:** control-risk band [0.34, 0.70] → [0.40, 0.60] (`b0 = 0`),
+  `RD_SCALE_MISS` now the largest scale feasible across n (0.096, 0.057, 0.222, 0.161
+  for scenarios 2–5); `bU = 0.12` kept. Earlier binary missing-data results do not
+  compare with the new ones.
+
+Local checks (R 4.5.3): `tests/run_tests.R`, `R/bin_verify_hte.R`, one smoke
+run per block shape for the continuous study and the binary IPW and metrics paths.
+Jobscript walltime and memory are first guesses, to be set from a pilot.
+
 ## Bug ledger
 
 Found during the de-duplication. Each is written up in the relevant folder README.
