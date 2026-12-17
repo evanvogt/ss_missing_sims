@@ -1,6 +1,6 @@
 #!/bin/bash
 #PBS -l walltime=02:00:00
-#PBS -l select=1:ncpus=2:ompthreads=2:mem=5gb
+#PBS -l select=1:ncpus=1:ompthreads=1:mem=5gb
 #PBS -J 1-17
 #PBS -N cts_miss_rerun
 #PBS -o logs_rerun/
@@ -23,4 +23,4 @@ echo "rerunning index: $jobid"
 cd "${PBS_O_WORKDIR}/.."
 
 # Run R script with parameters
-Rscript cts_miss_analysis.R "$jobid"
+Rscript cts_miss_analysis.R "$jobid" 1 1

@@ -1,9 +1,9 @@
 #!/bin/bash
 # Grid rows 1-2000: complete_data x MAR, runs 1-100, with intervals and the adaptive sample.fraction.
-# Resources are a first guess - set walltime/mem from the pilot.
-#PBS -l walltime=24:00:00
-#PBS -l select=1:ncpus=2:ompthreads=2:mem=8gb
-#PBS -J 1-2000%100
+# Resources from the pilot (tests/pilot_miss.R): 1 cpu, 1 worker, 1 grf thread; keep (% x ncpus) over concurrent arrays <= 390.
+#PBS -l walltime=30:00:00
+#PBS -l select=1:ncpus=1:ompthreads=1:mem=3gb
+#PBS -J 1-2000%390
 #PBS -N cts_miss_1
 #PBS -o logs_1/
 #PBS -e logs_1/
@@ -19,4 +19,4 @@ conda activate sim-env
 cd "${PBS_O_WORKDIR}/.."
 
 # Run R script with parameters: array index, workers, grf threads
-Rscript cts_miss_analysis.R "${PBS_ARRAY_INDEX}" 2 2
+Rscript cts_miss_analysis.R "${PBS_ARRAY_INDEX}" 1 1

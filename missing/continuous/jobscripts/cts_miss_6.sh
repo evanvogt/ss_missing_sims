@@ -1,9 +1,9 @@
 #!/bin/bash
 # Grid rows 34101-38300: multiple_imputation, runs 1-100, with pooled intervals.
-# Resources are a first guess - set walltime/mem from the pilot.
+# Resources from the pilot (tests/pilot_miss.R): 1 cpu, 1 worker, 1 grf thread; keep (% x ncpus) over concurrent arrays <= 390.
 #PBS -l walltime=24:00:00
-#PBS -l select=1:ncpus=1:ompthreads=1:mem=16gb
-#PBS -J 34101-38300%100
+#PBS -l select=1:ncpus=1:ompthreads=1:mem=4gb
+#PBS -J 34101-38300%390
 #PBS -N cts_miss_6
 #PBS -o logs_6/
 #PBS -e logs_6/

@@ -48,7 +48,9 @@ root README on 2026-10-11.
 
 Local checks (R 4.5.3): `tests/run_tests.R`, `R/bin_verify_hte.R`, one smoke
 run per block shape for the continuous study and the binary IPW and metrics paths.
-Jobscript walltime and memory are first guesses, to be set from a pilot.
+Jobscript resources set from the 2026-12 pilot (34 rows per outcome, 2 per shape and n,
+1 vs 2 cpus): 1 cpu won on cpu-hours in every shape (~72k cpu-h per outcome, ~184 h at
+390 cpus, vs ~94k at 2 cpus). Blocks 1–5 moved from 2 to 1 cpu; block 6 memory 16 → 4 gb.
 
 ## Bug ledger
 

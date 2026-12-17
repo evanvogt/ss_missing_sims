@@ -1,9 +1,9 @@
 #!/bin/bash
 # Grid rows 88301-98300: complete_data and the single-dataset methods, runs 101-500, point estimates only.
-# Resources are a first guess - set walltime/mem from the pilot.
+# Resources from the pilot (tests/pilot_miss.R): 1 cpu, 1 worker, 1 grf thread; keep (% x ncpus) over concurrent arrays <= 390.
 #PBS -l walltime=01:00:00
 #PBS -l select=1:ncpus=1:ompthreads=1:mem=3gb
-#PBS -J 88301-98300%190
+#PBS -J 88301-98300%390
 #PBS -N bin_miss_12
 #PBS -o logs_12/
 #PBS -e logs_12/

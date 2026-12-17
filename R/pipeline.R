@@ -304,10 +304,9 @@ parse_select <- function(line) {
 #'
 #' @param n_failed number of indices in study$failed_file
 #' @param cpu_add cores added to the base ncpus; rounded up to a whole core.
-#'   ompthreads is not raised with it: the R-level parallelism is
-#'   fixed by the trailing args on the Rscript line (workers x grf_threads =
-#'   base ncpus), which this does not touch, so the extra core is headroom
-#'   rather than a thread nobody spawns.
+#'   Default 0: the jobscripts run 1 worker x 1 grf thread, so an extra core
+#'   would sit idle. ompthreads is not raised with it: the R-level parallelism
+#'   is fixed by the trailing args on the Rscript line, which this does not touch.
 #' @param mem_factor,time_factor multipliers on the base mem and walltime. Both
 #'   results are rounded up - PBS wants whole gb and whole seconds.
 #' @param max_walltime ceiling on the *computed* walltime. Applied before the
@@ -315,7 +314,7 @@ parse_select <- function(line) {
 #'   in the script is never cut back to it. A value that is not HH:MM:SS warns
 #'   and disables the cap rather than stopping the run.
 #' @param throttle the %N concurrency limit written into -J
-update_rerun_script <- function(study, n_failed, cpu_add = 1, mem_factor = 1.2,
+update_rerun_script <- function(study, n_failed, cpu_add = 0, mem_factor = 1.2,
                                 time_factor = 2, max_walltime = "72:00:00",
                                 throttle = 100) {
 
