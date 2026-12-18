@@ -5,7 +5,7 @@ handling methods.
 
 | | |
 |---|---|
-| array | **191,500 jobs**, `cts_miss_1.sh` … `cts_miss_22.sh`, one block of the grid each (`missing/ADEMP.md`, "Design"); each script's header gives its rows |
+| array | **150,500 jobs**, `cts_miss_1.sh` … `cts_miss_18.sh`, one block of the grid each (`missing/ADEMP.md`, "Design"); each script's header gives its rows |
 | results | `../results/missing/continuous/scenario_<k>/<n>/<type>/<prop>/<mechanism>/<method>/` |
 | metrics | `cts_miss_metrics.RDS` (point metrics, fitted units and test sample, with `rel_efficiency` against the `complete_data` arm); `cts_miss_ci_metrics.RDS` (interval metrics); `cts_miss_true_cate_tests.RDS` (true-CATE HTE tests) |
 
@@ -79,7 +79,7 @@ saved to test against.
 ## Running it
 
 ```bash
-qsub missing/continuous/jobscripts/cts_miss_1.sh       # ... through cts_miss_22.sh
+qsub missing/continuous/jobscripts/cts_miss_1.sh       # ... through cts_miss_18.sh
 Rscript study.R check missing/continuous/cts_miss_config.R
 qsub missing/continuous/jobscripts/cts_miss_metrics.sh
 ```

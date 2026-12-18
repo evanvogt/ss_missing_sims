@@ -22,18 +22,19 @@ Results saved before 2026-09-26 use older scenario numbers; the map is in
 
 ## Running
 
-Each grid is **191,500 jobs**: 500 runs per cell, with bootstrap bands, MI
+Each grid is **150,500 jobs**: 500 runs per cell, with bootstrap bands, MI
 pooling and the adaptive `sample.fraction` on runs 1–100 only. The grid is split
-into 22 array jobs per outcome (`cts_miss_1.sh` … `cts_miss_22.sh`,
-`bin_miss_1.sh` … `bin_miss_22.sh`); each script's header gives its rows and
-`tests/run_tests.R` checks that the 22 cover the grid exactly once. Every job is
+into 18 array jobs per outcome (`cts_miss_1.sh` … `cts_miss_18.sh`,
+`bin_miss_1.sh` … `bin_miss_18.sh`); each script's header gives its rows and
+`tests/run_tests.R` checks that the 18 cover the grid exactly once. Every job is
 1 cpu, 1 worker, 1 grf thread (pilot: `tests/pilot_miss.R`, `tests/pilot_miss.sh`;
-2 cpus cost more cpu-hours in every shape). Throttles are `%390`, so submit
-one array at a time: the cap is per array, not per user.
+2 cpus cost more cpu-hours in every shape). The arrays are not throttled: the
+scheduler holds each user to 500 cpus at once, and RStudio sessions do not count
+towards it, so several arrays can be queued together.
 
 ```bash
-qsub missing/continuous/jobscripts/cts_miss_1.sh       # ... through cts_miss_22.sh
-qsub missing/binary/jobscripts/bin_miss_1.sh           # ... through bin_miss_22.sh
+qsub missing/continuous/jobscripts/cts_miss_1.sh       # ... through cts_miss_18.sh
+qsub missing/binary/jobscripts/bin_miss_1.sh           # ... through bin_miss_18.sh
 ```
 
 Then check and metrics as usual (see each study's README). Every model carries

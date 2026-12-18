@@ -19,7 +19,7 @@ Per outcome:
 
 | | |
 |---|---|
-| scenarios | 1–5 (no HTE; −X4; X3 + X4 + X4·X5; cos(X4); X3) |
+| scenarios | 1–4 (no HTE; −X4; X3 + X4 + X4·X5; cos(X4)) |
 | n | `complete_data`: 100 (MAR only), 250, 500, 1000; every other method: 250, 500, 1000 |
 | covariates | copula, exchangeable latent ρ = 0.5; X01–X03 auxiliary |
 | amputed covariates | X1–X5 in every scenario, effect modifiers or not (X01–X05 never) |
@@ -32,18 +32,18 @@ Per outcome:
 `complete_data` at n = 100 runs under MAR only: the MNAR `complete_data` rows
 are the reference for the handling methods, which start at n = 250.
 
-Grid, 191,500 rows per outcome, in blocks so each resource class is one
+Grid, 150,500 rows per outcome, in blocks so each resource class is one
 contiguous range. Within a block `run` varies fastest, then n, scenario,
 mechanism, method. Rows are never filtered or reordered; the PBS array index is
 the row number.
 
 | rows | block | runs |
 |---|---|---|
-| 1–2,000 | `complete_data` × MAR, with bands and adaptive `sample.fraction` | 1–100 |
-| 2,001–34,100 | `complete_data` × MNAR and the 7 single-dataset methods, with bands | 1–100 |
-| 34,101–38,300 | `multiple_imputation`, with bands | 1–100 |
-| 38,301–174,700 | `complete_data` and the 7 single-dataset methods, point estimates only | 101–500 |
-| 174,701–191,500 | `multiple_imputation`, point estimates only | 101–500 |
+| 1–1,600 | `complete_data` × MAR, with bands and adaptive `sample.fraction` | 1–100 |
+| 1,601–26,800 | `complete_data` × MNAR and the 7 single-dataset methods, with bands | 1–100 |
+| 26,801–30,100 | `multiple_imputation`, with bands | 1–100 |
+| 30,101–137,300 | `complete_data` and the 7 single-dataset methods, point estimates only | 101–500 |
+| 137,301–150,500 | `multiple_imputation`, point estimates only | 101–500 |
 
 ## Data-generating mechanisms
 
@@ -70,7 +70,6 @@ scenario and every estimator sees all ten. `bW` is calibrated per n
 | 2 | −X4 | s·tanh(X4) |
 | 3 | 2·X3 + 0.5·X4 − 0.5·X4·X5 | −s·(2·X3 + 0.5·t4 − 0.5·t4·t5) |
 | 4 | cos(X4) | −s·cos(X4) |
-| 5 | 2·X3 | −2·s·X3 |
 
 t4 = tanh(X4), t5 = tanh(X5) keep the binary risks bounded. The binary signs are
 reversed so the larger swing of an asymmetric scenario goes towards less
@@ -78,8 +77,8 @@ benefit, where the ceiling leaves room.
 
 **Binary scale.** `RD_SCALE_MISS[k]` is the largest scale, floored to 3 dp, that
 keeps every treated risk inside [0.01, 0.99] under MAR at n = 100–1000 and
-under MNAR (±`bU`) at n = 250–1000: 0.096, 0.057, 0.222, 0.161 for scenarios
-2–5. `R/bin_verify_hte.R` re-derives it; rerun it if `p0_lo`, `p0_hi`, `b0`,
+under MNAR (±`bU`) at n = 250–1000: 0.096, 0.057, 0.222 for scenarios
+2–4. `R/bin_verify_hte.R` re-derives it; rerun it if `p0_lo`, `p0_hi`, `b0`,
 `bU`, `RD_EPS` or the n change.
 
 ### Covariates
@@ -575,7 +574,7 @@ through absolute `_cu` / `_iu` errors. The test sample is the same under every
 mechanism.
 
 `rel_bias_cate`, the per-unit `(est − true) / true`, is computed but not
-reported: the true CATE crosses zero in scenarios 2–5.
+reported: the true CATE crosses zero in scenarios 2–4.
 
 **MNAR-τ secondary truth:** `bias_r`, `ate_bias_r`, `rmse_r`, `rmse_r_cu`,
 `rmse_r_iu` - see "Estimands".

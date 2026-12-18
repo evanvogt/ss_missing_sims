@@ -52,8 +52,8 @@ cd ../thesis_tables && Rscript miss_tables.R
 `results_processing/README.md` lists which script reads which study. The
 metrics files are not in this repository (see "Where the results live").
 
-**3. Re-run a study (the HPC cluster).** The simulations are about 383,000
-independent array jobs in total (191,500 per outcome), each a few minutes to a
+**3. Re-run a study (the HPC cluster).** The simulations are about 301,000
+independent array jobs in total (150,500 per outcome), each a few minutes to a
 few hours. They were
 run on Imperial's PBS cluster and are not meant to be re-run on a laptop. One
 run of any study can be tried locally, as a smoke test, by giving the analysis
@@ -127,7 +127,7 @@ and the grid contract.
 ## Scenarios
 
 The binary and continuous studies share one set of treatment-effect scenarios
-(`R/dgm_scenarios.R`); the missing-data studies use scenarios 1–5:
+(`R/dgm_scenarios.R`); the missing-data studies use scenarios 1–4:
 
 | scenario | treatment effect |
 |---|---|
@@ -192,7 +192,7 @@ there. `Rscript` lines run anywhere, including as a local smoke test.
 
 ```bash
 cd missing/continuous/jobscripts   # jobscripts cd to ${PBS_O_WORKDIR}/..
-qsub cts_miss_1.sh            # one array job per grid block, _1 ... _22 — cluster only
+qsub cts_miss_1.sh            # one array job per grid block, _1 ... _18 — cluster only
 Rscript ../../../study.R check missing/continuous/cts_miss_config.R   # any missing runs? — runs locally too
 qsub cts_miss_metrics.sh      # cluster only; reads one parameter combination at a time
 ```
@@ -211,7 +211,7 @@ not in git, so create them once on the cluster before the first submit
 (`Rscript make_log_dirs.R`). `Rscript check_all.R` on the login node counts
 expected, found and missing runs for every study in `R/study_registry.R`.
 `Rscript study.R collect` is not used for these studies: the metrics scripts
-read one combination at a time rather than loading all 191,500 runs.
+read one combination at a time rather than loading all 150,500 runs.
 
 `docs/DEVLOG.md` holds the history: the bug ledger (A–S), the re-run campaign,
 the scenario renumbering and each study's past status notes. Nothing there is

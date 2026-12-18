@@ -61,7 +61,7 @@ load_study <- function(config_path, config_var = "study") {
 
 #' The missing-data studies' parameter grid (missing/{continuous,binary})
 #'
-#' Scenarios 1-5, three mechanisms (scenario 1 has no MNAR-tau). n is 250, 500
+#' Scenarios 1-4, three mechanisms (scenario 1 has no MNAR-tau). n is 250, 500
 #' and 1000 for every method, plus 100 for `complete_data` under MAR only.
 #' Bootstrap intervals are fitted on runs 1-100 and point estimates alone on
 #' runs 101-500, so the rows are blocks, each one resource class. Within a block
@@ -79,7 +79,7 @@ missing_grid <- function(ci_runs = 100, runs = 500) {
   single <- c("complete_cases", "mean_imputation", "missforest", "regression",
               "missing_indicator", "IPW", "none")
   block <- function(method, n, mechanism, run) {
-    g <- expand.grid(run = run, n = n, scenario = 1:5, mechanism = mechanism,
+    g <- expand.grid(run = run, n = n, scenario = 1:4, mechanism = mechanism,
                      method = method, type = "both", prop = 0.3,
                      stringsAsFactors = FALSE)
     # scenario 1 has no HTE for U to act on

@@ -18,6 +18,16 @@ Other READMEs cite this file for "the bug ledger" and "Resource profiling
 (removed)". The ledger, Status and profiling sections are as moved out of the
 root README on 2026-10-11.
 
+## Scenario 5 dropped, throttle removed (2026-12-17)
+
+- `missing_grid()` runs scenarios 1–4 (null, simple, complex, non-linear); scenario 5
+  (binary X3) is out. 150,500 rows per outcome (was 191,500), 18 jobscripts (was 22).
+  Every row after 1,600 is renumbered, so old array indices, `failed_ids.txt` and the
+  2026-12 pilot's CSVs (`idx`) refer to the old grid. `tests/pilot_ids_*.txt` regenerated.
+- `%390` removed from the jobscripts: the HPC now caps each user at 500 concurrent cpus
+  and RStudio sessions do not count towards it. `CAP` in `tests/pilot_miss.R` is 500.
+- The DGM still defines scenario 5 (`continuous_missing`, `binary_missing`, `RD_SCALE_MISS`).
+
 ## Redesign before the HPC re-run (2026-12-16)
 
 `planning.md`'s four changes, made in `missing/`:

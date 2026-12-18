@@ -18,7 +18,7 @@ args <- commandArgs(trailingOnly = TRUE)
 mode <- args[1]
 outcome <- args[2]
 stopifnot(mode %in% c("ids", "summary"), outcome %in% c("binary", "continuous"))
-CAP <- 390   # cpus in use at once, leaving room for an interactive session
+CAP <- 500   # the HPC's per-user concurrent cpu limit (RStudio sessions not counted)
 
 prefix <- c(binary = "bin_miss", continuous = "cts_miss")[[outcome]]
 suppressMessages(source(here("missing", outcome, paste0(prefix, "_config.R"))))

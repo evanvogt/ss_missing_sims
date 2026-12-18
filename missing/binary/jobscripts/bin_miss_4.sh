@@ -1,19 +1,19 @@
 #!/bin/bash
-# Grid rows 20001-30000: complete_data x MNAR and the single-dataset methods, runs 1-100, with intervals.
-# Resources from the pilot (tests/pilot_miss.R): 1 cpu, 1 worker, 1 grf thread; keep (% x ncpus) over concurrent arrays <= 390.
+# Grid rows 21601-26800: complete_data x MNAR and the single-dataset methods, runs 1-100, with intervals.
+# Resources from the pilot (tests/pilot_miss.R): 1 cpu, 1 worker, 1 grf thread.
 #PBS -l walltime=02:00:00
 #PBS -l select=1:ncpus=1:ompthreads=1:mem=3gb
-#PBS -J 20001-30000%390
+#PBS -J 21601-26800
 #PBS -N bin_miss_4
 #PBS -o logs_4/
 #PBS -e logs_4/
 
 module purge
 module add tools/prod
-module add R/4.3.2-gfbf-2023a
+module add R/4.6.1-gfbf-2026.1
 
 eval "$(~/miniforge3/bin/conda shell.bash hook)"
-conda activate sim-env
+conda activate miss-env
 
 # Navigate to script directory
 cd "${PBS_O_WORKDIR}/.."

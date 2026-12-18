@@ -18,10 +18,10 @@
 t0=$(date +%s)
 module purge
 module add tools/prod
-module add R/4.3.2-gfbf-2023a
+module add R/4.6.1-gfbf-2026.1
 
 eval "$(~/miniforge3/bin/conda shell.bash hook)"
-conda activate sim-env
+conda activate miss-env
 setup_s=$(( $(date +%s) - t0 ))
 
 cd "${PBS_O_WORKDIR}"

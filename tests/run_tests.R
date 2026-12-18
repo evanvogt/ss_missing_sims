@@ -192,13 +192,13 @@ check("sl_plan leaves the SuperLearner arm's estimates unchanged and restores th
 cat("\nMissing-data grid\n")
 g <- missing_grid()
 cells <- do.call(paste, g[, c("scenario", "n", "mechanism", "method")])
-check("missing_grid: 191,500 rows, 500 runs in every cell",
-      nrow(g) == 191500 && all(table(cells) == 500))
+check("missing_grid: 150,500 rows, scenarios 1-4, 500 runs in every cell",
+      nrow(g) == 150500 && identical(sort(unique(g$scenario)), 1:4) && all(table(cells) == 500))
 check("missing_grid: scenario 1 has no MNAR-tau; n = 100 is complete_data under MAR only",
       !any(g$scenario == 1 & g$mechanism == "MNAR-tau") &&
         all(g$method[g$n == 100] == "complete_data" & g$mechanism[g$n == 100] == "MAR"))
 check("missing_grid: runs 1-100 come before every run beyond 100 (intervals first)",
-      all(g$run[seq_len(38300)] <= 100) && all(g$run[-seq_len(38300)] > 100))
+      !is.unsorted(g$run > 100))
 
 # ---- 8. test sample, predictions at fixed points, weighted bands -------------------------
 cat("\nTest sample and predictions\n")

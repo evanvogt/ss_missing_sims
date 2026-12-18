@@ -5,7 +5,7 @@ scale. See `missing/ADEMP.md` for the DGM, mechanisms and handling methods.
 
 | | |
 |---|---|
-| array | **191,500 jobs**, `bin_miss_1.sh` … `bin_miss_22.sh`, one block of the grid each (`missing/ADEMP.md`, "Design"); each script's header gives its rows |
+| array | **150,500 jobs**, `bin_miss_1.sh` … `bin_miss_18.sh`, one block of the grid each (`missing/ADEMP.md`, "Design"); each script's header gives its rows |
 | results | `../results/missing/binary/scenario_<k>/<n>/<type>/<prop>/<mechanism>/<method>/` |
 | figures | `../miss_results.R` / `.qmd` (`outcome = binary`) — every metric, to `results/all_figures/`; the diagnostic counterpart to the chapter script `results_processing/thesis_figures/miss_bin.R` |
 
@@ -20,8 +20,8 @@ The `binary_missing` table is built from the continuous scenarios in
   sign-reversed and scaled by `RD_SCALE_MISS`, with X4 and X5 through `tanh`.
   X1 and X2 are purely prognostic, and only **weakly** so: m0's SD is 0.039.
 - **`bW`** is set so that the true ATE is the same marginal RD in all
-  scenarios. At n = 500 it is −0.124, −0.124, −0.049, 0.011 and 0.102 for
-  scenarios 1–5; the true RD is −0.124 and the power 0.80.
+  scenarios. At n = 500 it is −0.124, −0.124, −0.049 and 0.011 for
+  scenarios 1–4; the true RD is −0.124 and the power 0.80.
 - **MNAR-tau.** U enters the treatment effect as `bU·tanh(U)`, with bU = 0.12
   and U ~ N(0, 2²). That term is bounded, so every treated risk stays inside
   [0.01, 0.99]; `RD_SCALE_MISS` allows for it. It has mean zero, so it leaves
@@ -39,7 +39,7 @@ oracle under every mechanism.
 
 `RD_SCALE_MISS[k]` is the largest scale, to 3 dp, that keeps every treated risk
 inside [0.01, 0.99] under MAR at n = 100–1000 and under MNAR at n = 250–1000:
-0.096, 0.057, 0.222, 0.161 for scenarios 2–5. `bU = 0.12` (`BU_MISS`) is kept
+0.096, 0.057, 0.222 for scenarios 2–4. `bU = 0.12` (`BU_MISS`) is kept
 fixed; `sU = 2` pushes `tanh(U)` towards ±1, and the amputation standardises U,
 so this strengthens the selection without touching the bounds.
 `R/bin_verify_hte.R` re-derives the scales (its check 6).
@@ -77,7 +77,7 @@ single covariate matrix is saved).
 ## Running it
 
 ```bash
-qsub missing/binary/jobscripts/bin_miss_1.sh        # ... through bin_miss_22.sh
+qsub missing/binary/jobscripts/bin_miss_1.sh        # ... through bin_miss_18.sh
 Rscript study.R check missing/binary/bin_miss_config.R
 qsub missing/binary/jobscripts/bin_miss_metrics.sh
 ```
