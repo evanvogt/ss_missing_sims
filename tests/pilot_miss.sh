@@ -18,7 +18,6 @@
 t0=$(date +%s)
 module purge
 module add tools/prod
-module add R/4.5.2-gfbf-2025b
 
 eval "$(~/miniforge3/bin/conda shell.bash hook)"
 conda activate miss-env
