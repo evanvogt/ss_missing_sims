@@ -27,6 +27,9 @@ root README on 2026-10-11.
 - `%390` removed from the jobscripts: the HPC now caps each user at 500 concurrent cpus
   and RStudio sessions do not count towards it. `CAP` in `tests/pilot_miss.R` is 500.
 - The DGM still defines scenario 5 (`continuous_missing`, `binary_missing`, `RD_SCALE_MISS`).
+- Cluster environment `sim-env` (R 4.3.2, module `R/4.3.2-gfbf-2023a`, `grf` 2.4.0,
+  `mice` 3.17.0) replaced by `miss-env` (R 4.6.1, module `R/4.6.1-gfbf-2026.1`,
+  `grf` 2.6.1). `environment.yml` re-exported.
 
 ## Redesign before the HPC re-run (2026-12-16)
 

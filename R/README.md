@@ -114,4 +114,4 @@ both.
 
 Scope: it proves the changed code reproduces the **current** code on **this
 machine**. It is not a claim about the cluster's numbers — R 4.5.3 here versus
-4.3.2 there. Re-capture the baseline if you change machine.
+4.6.1 there. Re-capture the baseline if you change machine.

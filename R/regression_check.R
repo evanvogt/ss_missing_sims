@@ -18,7 +18,7 @@
 # Scope and limits:
 #   - This proves the refactored code reproduces the current code on this machine.
 #     It is not a claim about the cluster's numbers - the baseline is local, and
-#     R 4.5.3 here vs 4.3.2 there will differ. Re-capture if you change machine.
+#     R 4.5.3 here vs 4.6.1 there will differ. Re-capture if you change machine.
 #   - plan(sequential) throughout. furrr with seed = TRUE is documented to give
 #     plan-independent results, and check 0 below asserts that rather than
 #     assuming it, so a sequential baseline is comparable to a multisession run.

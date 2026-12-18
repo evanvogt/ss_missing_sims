@@ -83,10 +83,10 @@ sibling. <!-- add the location of the deposited *_metrics.RDS files here -->
 
 ### Software
 
-The results were produced on Imperial's cluster with R 4.3.2 from the conda
-environment `sim-env`, whose exact contents are in `environment.yml`; the
-versions of the packages the code loads are in `sessionInfo_cluster.txt`. See
-"Dependencies" at the end.
+The results are produced on Imperial's cluster with R 4.6.1 from the conda
+environment `miss-env`, exported to `environment.yml`; the versions of the
+packages the code loads are in `sessionInfo_cluster.txt`. See "Dependencies" at
+the end.
 
 ## Layout
 
@@ -197,6 +197,26 @@ Rscript ../../../study.R check missing/continuous/cts_miss_config.R   # any miss
 qsub cts_miss_metrics.sh      # cluster only; reads one parameter combination at a time
 ```
 
+### Submission order
+
+No job reads another's output, so the blocks are independent. Submit the long
+blocks first so that they do not run on alone at the end, and so that failures
+in the bands and MI code show up early. Submit each block for both outcomes
+together.
+
+| order | scripts | block | walltime | jobs per outcome |
+|---|---|---|---|---|
+| 0 | `Rscript make_log_dirs.R` | log folders, once | | |
+| 1 | `_1`, `_5` | `complete_data` MAR with adaptive `sample.fraction`; `multiple_imputation` with bands | 30 h, 24 h | 4,900 |
+| 2 | `_2`–`_4` | other methods, with bands | 2 h | 25,200 |
+| 3 | `_17`, `_18` | `multiple_imputation`, point estimates | 2 h | 13,200 |
+| 4 | `_6`–`_16` | point estimates | 1 h | 107,200 |
+| 5 | `Rscript study.R check <config_path>`, then `qsub <prefix>_rerun.sh` | failed runs | | |
+| 6 | `<prefix>_metrics.sh` | metrics, once every run is in | 48 h | 1 |
+
+Steps 1–2 cover runs 1–100, so the interval results can be checked before the
+point-estimate blocks finish.
+
 The array index is a **row number** of `study$grid`. Never filter or reorder the
 grid — that renumbers every job. To run a subset:
 
@@ -233,33 +253,35 @@ the baseline is an equivalence reference for the next refactor again.
 The harness fingerprints generated datasets, estimates **and** saved nuisance
 structure, and runs each study in its own subprocess. It proves the code
 reproduces the current behaviour on this machine; it is not a claim about the
-cluster's numbers (R 4.5.3 and newer packages locally, R 4.3.2 there - see Dependencies).
+cluster's numbers (R 4.5.3 locally, R 4.6.1 there - see Dependencies).
 
 ## Dependencies
 
-Every result was produced inside one conda environment on the cluster,
-`sim-env`, recreated with
+Every result is produced inside one conda environment on the cluster,
+`miss-env`. The jobscripts load the module `R/4.6.1-gfbf-2026.1` and then
+activate it. `environment.yml` is `conda env export --no-builds` of it:
 
 ```bash
 conda env create -f environment.yml
 ```
 
-`environment.yml` is `conda env export --no-builds` of it, so it pins R and
-every package, and `sessionInfo_cluster.txt` is the `sessionInfo()` of a session
-with all the study packages loaded. The packages the studies depend on, at the
-versions that ran:
+It pins R and the conda packages. `mice`, `missForest`, `SuperLearner`,
+`earth`, `GenericML` and `coin` are not in the export: install them into the
+environment at the versions in `sessionInfo_cluster.txt`, the `sessionInfo()`
+of a session with all the study packages loaded. The packages the studies
+depend on:
 
-| | version | | version |
-|---|---|---|---|
-| R | 4.3.2 | `mice` | 3.17.0 |
-| `grf` | 2.4.0 | `missForest` | 1.5 |
-| `SuperLearner` | 2.0-29 | `ranger`, `glmnet`, `gam`, `earth` | 0.17.0, 4.1-8, 1.22-5, 5.3.4 |
-| `GenericML` | 0.2.2 | `future`, `furrr` | 1.67.0, 0.3.1 |
-| `coin` | 1.4-3 | | |
+| | version |
+|---|---|
+| R | 4.6.1 |
+| `grf` | 2.6.1 |
+| `ranger`, `glmnet`, `gam` | 0.18.0, 5.0, 1.22-7 |
+| `future`, `furrr` | 1.83.0, 0.4.0 |
+| `mice`, `missForest`, `SuperLearner`, `earth`, `GenericML`, `coin` | in `sessionInfo_cluster.txt` |
 
 **The local machine is not the same.** Smoke tests, `tests/run_tests.R` and
-`R/regression_check.R` were run locally on R 4.5.3 with newer packages (for
-example `grf` 2.5.0, `mice` 3.19.0).
+`R/regression_check.R` were run locally on R 4.5.3 with other package versions
+(for example `grf` 2.5.0, `mice` 3.19.0).
 Anything checked only locally, such as the `grf` weight-scale behaviour noted in
-`R/missingness.R`, may differ on the cluster. Use `environment.yml` to reproduce
-the cluster's numbers.
+`R/missingness.R`, may differ on the cluster. Use `environment.yml` and
+`sessionInfo_cluster.txt` to reproduce the cluster's numbers.

@@ -8,7 +8,7 @@
 #   Rscript R/calibration_report.R
 #
 # Deterministic, so run it on the cluster too after changing the scenario tables
-# or calibrate_bW(): bW is rounded to 2 dp and R 4.3.2 could round a borderline
+# or calibrate_bW(): bW is rounded to 2 dp and R 4.6.1 could round a borderline
 # value differently from local R.
 #
 # Continuous power (t-test, n / 2 per arm): planned uses the no-heterogeneity
